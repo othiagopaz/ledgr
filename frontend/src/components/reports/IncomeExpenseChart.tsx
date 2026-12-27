@@ -15,6 +15,10 @@ import { fetchIncomeExpenseSeries } from "../../api/client";
 import { useAppStore } from "../../stores/appStore";
 import { useFilterParams } from "../../hooks/useFilterParams";
 import { formatAmount } from "../../utils/format";
+import {
+  mergeIncomeExpense,
+  type IncomeExpenseRow,
+} from "../../utils/incomeExpenseSeries";
 import type { ViewMode } from "../../types";
 
 interface Props {
@@ -43,28 +47,16 @@ export default function IncomeExpenseChart({ mini }: Props) {
   if (series.length === 0 && planned.length === 0)
     return <div className="report-empty">No data</div>;
 
-  // Merge all periods from both series so future-only planned periods appear
-  const allPeriods = Array.from(
-    new Set([...series.map((p) => p.period), ...planned.map((p) => p.period)])
-  ).sort();
-
-  const allData = allPeriods.map((period) => {
-    const actual = series.find((p) => p.period === period);
-    const plan = planned.find((p) => p.period === period);
-    return {
-      period,
-      income: actual?.income || 0,
-      expenses: -(actual?.expenses || 0),
-      ...(showPlanned
-        ? {
-            planned_income: plan?.income || 0,
-            planned_expenses: -(plan?.expenses || 0),
-          }
-        : {}),
-    };
-  });
+  // One bar per measure. In the combined view the bar is actual + planned, the
+  // planned part stacked on top in a lighter, dashed style; actual only is one
+  // press of the global Planned toggle away, so planned gets no series of its
+  // own in the legend or the tooltip.
+  const allData = mergeIncomeExpense(series, planned, showPlanned);
 
   const displayData = mini ? allData.slice(-6) : allData;
+  const hasPlannedPart = displayData.some(
+    (row) => row.planned_income !== 0 || row.planned_expenses !== 0,
+  );
 
   const formatTick = (value: number) => {
     if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(0)}k`;
@@ -100,8 +92,14 @@ export default function IncomeExpenseChart({ mini }: Props) {
           />
           <ReferenceLine y={0} stroke="var(--border)" />
           <Tooltip
-            formatter={(value: unknown, name: unknown) => {
-              const absVal = Math.abs(Number(value));
+            // A measure's actual and planned parts share a name: list it once,
+            // with the whole bar's amount rather than the first part's.
+            payloadUniqBy={(entry) => entry.name}
+            formatter={(value: unknown, name: unknown, item) => {
+              const row = item?.payload as IncomeExpenseRow | undefined;
+              const total =
+                name === "Income" ? row?.total_income : row?.total_expenses;
+              const absVal = Math.abs(Number(total ?? value));
               return [formatAmount(absVal, currency), String(name ?? "")];
             }}
             contentStyle={{
@@ -112,7 +110,12 @@ export default function IncomeExpenseChart({ mini }: Props) {
             }}
             labelStyle={{ color: "var(--text-primary)", fontWeight: 600 }}
           />
-          {!mini && <Legend wrapperStyle={{ fontSize: 11 }} />}
+          {!mini && (
+            <Legend
+              wrapperStyle={{ fontSize: 11 }}
+              payloadUniqBy={(entry) => entry.value}
+            />
+          )}
           <Bar
             dataKey="income"
             name="Income"
@@ -127,21 +130,25 @@ export default function IncomeExpenseChart({ mini }: Props) {
             stackId="a"
             radius={[0, 0, 2, 2]}
           />
-          {showPlanned && (
+          {hasPlannedPart && (
             <>
               <Bar
                 dataKey="planned_income"
-                name="Planned Income"
+                name="Income"
                 fill="var(--midnight-800)"
-                opacity={0.35}
+                fillOpacity={0.22}
+                stroke="var(--midnight-800)"
+                strokeDasharray="4 3"
                 stackId="a"
                 radius={[2, 2, 0, 0]}
               />
               <Bar
                 dataKey="planned_expenses"
-                name="Planned Expenses"
+                name="Expenses"
                 fill="var(--midnight-300)"
-                opacity={0.35}
+                fillOpacity={0.22}
+                stroke="var(--midnight-300)"
+                strokeDasharray="4 3"
                 stackId="a"
                 radius={[0, 0, 2, 2]}
               />
@@ -149,6 +156,11 @@ export default function IncomeExpenseChart({ mini }: Props) {
           )}
         </BarChart>
       </ResponsiveContainer>
+      {!mini && hasPlannedPart && (
+        <div className="report-chart-note report-chart-note-below">
+          Lighter, dashed parts are planned transactions — press P for actual only.
+        </div>
+      )}
     </div>
   );
 }
