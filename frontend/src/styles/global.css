@@ -1876,8 +1876,24 @@ button.acct-edit:hover {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
+.budget-sankey-mark { fill: var(--color-text-tertiary); font-weight: 600; }
+.budget-sankey-node { transition: opacity 0.12s; outline: none; }
+.budget-sankey-node.action { cursor: pointer; }
+.budget-sankey-node.action:hover .budget-sankey-mark,
+.budget-sankey-node.action:focus-visible .budget-sankey-mark { fill: var(--color-accent); }
+.budget-sankey-node.action:focus-visible .budget-sankey-label { text-decoration: underline; }
+.budget-sankey-node.dim { opacity: 0.25; }
 .budget-sankey-link { stroke-opacity: 0.2; transition: stroke-opacity 0.12s; }
-.budget-sankey-link:hover { stroke-opacity: 0.42; }
+.budget-sankey-link.planned { stroke-opacity: 0.13; }
+.budget-sankey-link.unposted { stroke-opacity: 0.08; }
+.budget-sankey-link:hover,
+.budget-sankey-link.lit { stroke-opacity: 0.42; }
+.budget-sankey-link.dim { stroke-opacity: 0.06; }
+.budget-tooltip-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+}
 
 .budget-grid-wrap { overflow-x: auto; }
 .budget-grid {
@@ -1935,7 +1951,7 @@ button.acct-edit:hover {
 .budget-grid-section .budget-grid-name {
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
 }
-.budget-grid-child .budget-grid-name { padding-left: 22px; color: var(--color-text-secondary); }
+.budget-grid-child .budget-grid-name { color: var(--color-text-secondary); }
 .budget-grid-leaf { padding-left: 14px; }
 .budget-grid-toggle {
   display: inline-flex; align-items: center; gap: 4px;
@@ -3363,6 +3379,19 @@ button.acct-edit:hover {
   background: var(--bg-editor);
   color: var(--color-text-primary);
 }
+/* A parent heading its envelopes (an account plan one level deeper). */
+.budget-table .budget-group-row th,
+.budget-group-row td {
+  padding: 14px 12px 6px;
+  border-bottom: 1px solid var(--color-border-default);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-text-primary);
+}
+.budget-group-row td.num { cursor: default; }
+.budget-envelope-grouped .budget-envelope-name { padding-left: 24px; }
 .budget-empty-row td {
   padding: 10px 12px;
   color: var(--color-text-tertiary);

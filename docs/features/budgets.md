@@ -267,6 +267,19 @@ budget" affordance; clicking promotes them to a real envelope. Rules:
   pool reflects reality before you budget (this relaxes the original "closure is
   pure directive arithmetic" invariant — it is now reality-inclusive).
 
+### Group headers — a plan one level deeper
+
+A row reads by its last two levels (`Entertainment:Leisure`, `Loans:KA`). An
+account plan with a level more (`Expenses:Wants:Entertainment:Leisure`) would
+push that into three, so the level above becomes a **header**: every
+second-level account with an envelope four or more levels deep heads its
+envelopes — with its own allocated / realized / variance — and they drop it
+from their names. Accounts no deeper than three levels stay as they were,
+without a header, ahead of the headed groups. Under a header the default order
+is by name (ghosts last), which keeps a category together; a column sort sorts
+the rows and the groups alike. Presentation only — `utils/budgetGroups.ts`
+(`groupEnvelopes`, `envelopeLabel`), no change to the payload.
+
 ## 7. Writing directives — CRUD
 
 Mutations reuse the `custom`-directive file pattern from
@@ -379,18 +392,63 @@ shown at all (see filters).
 |---|---|
 | Summary | Income, and Expenses / Allocations as a share of it; how many months closed at zero (on the Budget basis: what the plan leaves unallocated). |
 | Where the income went | One column per month: Expenses + Allocations stacked in their layers, the income as a **tick** across the column. A column that reaches its tick spent the whole income; an allocation below zero is money taken back out. |
-| Flow over the period | A Sankey: sources → Available → Expenses / Allocations → their groups. |
-| Envelopes by month | A grid, parents in rows and months in columns, tinted by size (one scale per section, square-root, so one huge figure does not blank the rest). A parent opens into its sub-accounts; a figure drills into its transactions. |
+| Flow over the period | A Sankey: sources → Available → Expenses / Allocations → their groups → as deep as the reader opens it. |
+| Envelopes by month | A grid, parents in rows and months in columns, tinted by size (one scale per section, square-root, so one huge figure does not blank the rest). A parent opens into the accounts beneath it, level by level; a figure drills into its transactions. |
 
 The six column layers are always mounted, in stacking order: Recharts stacks
 in mount order, so a layer mounted later would land above the allocations.
 
-**The Sankey has no negative flows, and needs none.** An allocation group that
-is net negative over the period *gave money back* (a withdrawal, a loan drawn),
-so it is a **source** on the left, beside the income (`From Investments`),
-drawn dashed. Whatever the two sides differ by is cash: `From cash` if more
-went out than came in, `Kept in cash` if less. Past ten groups a section folds
-its smallest into `Other`. See `utils/budgetSeries.ts` → `buildBudgetSankey`.
+**The Sankey has no negative flows, and needs none.** Money that came back
+out of an envelope is a **source** on the left, beside the income (`From
+Loans`), drawn dashed. What counts as coming back out depends on the section,
+and is always read envelope by envelope — never netted across a group:
+
+- **Allocations, month by month.** A negative month is a withdrawal or a loan
+  drawn: a funding event of its own, whatever was paid in other months. A loan
+  of 25,000 drawn in July and repaid from August is `From Loans 25,000` on the
+  left **and** its repayments under `Loans` on the right. (Netting the group
+  over the year turned the whole of `Loans` into one source and hid every
+  payment — the 2026-12-27 fix.)
+- **Expenses, over the period.** A negative month is a refund, which undoes a
+  purchase: it nets against the envelope's other months, and only an envelope
+  negative over the whole period becomes a source.
+
+So `Allocations` in the Sankey is what went **in**, gross, and is larger than
+the net figure in the summary by exactly the `From …` sources; the block says
+so under the chart when there are any. Whatever the two sides still differ by
+is cash: `From cash` if more went out than came in, `Kept in cash` if less.
+Past ten groups a section folds its smallest into `Other`.
+
+In code these are two steps in `utils/budgetSeries.ts`: `classifyFlows` tells
+apart, for every account, what went **into** it and what came back **out**
+(the rule per section is the `FLOW_RULE` table — `net` for income, `period`
+for expenses, `monthly` for allocations), and `drawBudgetSankey` only walks
+that result into nodes and links. The drawing knows no rule; a new reading of
+negatives is a change to the table.
+
+**The flow and the grid open together, to any depth.** The payload lists a
+group's envelopes flat; `budgetTree` folds them into one node per account
+component (`Expenses:Needs` → `House` → `Rent`; an account budgeted itself
+*and* above budgeted accounts gets a `(direct)` row). What is open is one
+answer for both (`hooks/useBudgetOpen.ts`): a click on an account in the
+Sankey (marked `+` / `–`) or on a row's chevron opens or closes it in both.
+An income source opens to the left. Before any click, `defaultOpenAccounts`
+opens the groups of a section that is a coarse split — at most six groups, as
+in `Expenses:Needs` / `Expenses:Wants` — and leaves an already detailed
+section closed. A `From …` source opens on its own (key `from:<account>`), to
+the left, into the accounts the money came out of. An income source holding a
+net-negative account stays closed: income is read net, and that could not be
+drawn as flows that add up.
+
+**Reading the Sankey.** Pointing at a node or a flow lights its money's path —
+back to `Available`, and on into everything it opens into (`sankeyPath`) — and
+dims the rest; the tooltip gives the amount, its share of everything that came
+in and of its parent, and its planned / not-posted parts. A click on an
+account with nothing beneath it opens its transactions for the period. A node
+that is mostly budget with nothing posted is hollow and dotted, one mostly
+planned lighter and dashed, and their flows paler — the same styles as the
+columns and the grid. When the columns are too close for a label beside its
+bar, the label of a node that passes money on sits above it.
 
 **Amounts or % of spending.** One switch re-reads the grid and the Sankey as
 shares. A month's shares are measured against **expenses + allocations** on the
@@ -414,11 +472,12 @@ the "months closed" figure. The Budget page itself still ignores the FilterBar
 (§8).
 
 **State and Cmd+K.** The basis, the amounts/% switch and the expanded rows are
-store state (`budgetReportBasis`, `budgetReportShare`, `budgetReportExpandAll`
-+ per-row overrides in `appStore`), so they survive leaving the tab and the
-palette can drive them: "View Budget Charts (Month by Month)", "Budget Charts:
-Show Posted / Forecast / Budget", "Show % of Spending" / "Show Amounts",
-"Expand / Collapse All Sub-accounts".
+store state (`budgetReportBasis`, `budgetReportShare`, `budgetReportExpandMode`
+— `auto` / `all` / `none` — + per-account overrides in `appStore`), so they
+survive leaving the tab and the palette can drive them: "View Budget Charts
+(Month by Month)", "Budget Charts: Show Posted / Forecast / Budget", "Show %
+of Spending" / "Show Amounts", "Expand / Collapse All Sub-accounts" (flow and
+grid), "Reset Open Accounts (Flow and Grid)".
 
 ## 10. Code map
 
@@ -429,9 +488,11 @@ Show Posted / Forecast / Budget", "Show % of Spending" / "Show Amounts",
 | `backend/routers/budget.py` | `GET`/`PUT`/`POST copy`. Builds the response: sections, effective-allocation pool, the cash bridge, ghost union, `ghost_count`, warnings. `GET /api/budget/series` lines the months up for the report and computes the unposted budget of open months (§9). |
 | `frontend/src/components/BudgetView.tsx` | Page: month stepper, summary, sections; owns month state + Cmd+K signal consumption. |
 | `frontend/src/components/budget/BudgetSummary.tsx` | The indirect-method bridge table. |
-| `frontend/src/components/budget/*` | `BudgetSection`, `BudgetEnvelopeRow` (inline edit + ghost rendering), `EnvelopeBar`, `AddEnvelopeRow`. |
+| `frontend/src/components/budget/*` | `BudgetSection` (sort, group headers), `BudgetEnvelopeRow` (inline edit + ghost rendering), `EnvelopeBar`, `AddEnvelopeRow`. |
+| `frontend/src/utils/budgetGroups.ts` | Pure: which envelopes of a Budget-page section get a group header, and their names under it (§6). |
 | `frontend/src/components/reports/Budget{Report,Sankey,Grid}.tsx` | The budget block of Reports → Charts (§9). |
-| `frontend/src/utils/budgetSeries.ts` | Pure shaping for the report: the three bases and their layers, period totals, shares, chart rows, the Sankey, cell formats. |
+| `frontend/src/utils/budgetSeries.ts` | Pure shaping for the report: the three bases and their layers, period totals, shares, chart rows, the account tree, the Sankey and its lit path, cell formats. |
+| `frontend/src/hooks/useBudgetOpen.ts` | Which accounts are open — shared by the Sankey and the grid. |
 
 ## 11. Invariants
 

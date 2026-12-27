@@ -337,7 +337,13 @@ export default function BudgetReport() {
       {sankey.links.length > 0 && (
         <div className="report-section">
           <h3 className="report-section-title">Flow over the period</h3>
-          <BudgetSankey sankey={sankey} currency={currency} asShare={asShare} />
+          <BudgetSankey series={data} basis={basis} asShare={asShare} />
+          <div className="report-chart-note report-chart-note-below">
+            Click an account marked + to open it into the accounts beneath it, – to close it; any
+            other account for its transactions. Point at one to follow its money.
+            {sankey.nodes.some((n) => n.kind === "withdrawal") &&
+              " A dashed “From” on the left is money taken back out of an allocation in some month — a loan drawn, a withdrawal. What went in stays on the right in full, so Allocations here is more than the net figure in the summary."}
+          </div>
         </div>
       )}
 

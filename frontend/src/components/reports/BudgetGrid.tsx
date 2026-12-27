@@ -1,9 +1,11 @@
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
 import { useAppStore } from "../../stores/appStore";
+import { useBudgetOpen } from "../../hooks/useBudgetOpen";
 import { formatAmount, getLocale } from "../../utils/format";
 import { periodToDateRange } from "../../utils/dateUtils";
 import {
   basisValues,
+  budgetTree,
   cellLayers,
   formatCompact,
   formatShare,
@@ -14,13 +16,9 @@ import {
   sectionGroups,
   share,
   spendingBase,
+  type BudgetNode,
 } from "../../utils/budgetSeries";
-import type {
-  BudgetBasis,
-  BudgetSectionKey,
-  BudgetSeriesEnvelope,
-  BudgetSeriesResponse,
-} from "../../types";
+import type { BudgetBasis, BudgetSectionKey, BudgetSeriesResponse } from "../../types";
 
 interface Props {
   series: BudgetSeriesResponse;
@@ -35,25 +33,31 @@ const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /**
  * Envelopes by month: one row per parent account, tinted by size, opening into
- * its sub-accounts. Expenses and allocations share the table because together
- * they are where the income went — which is also what a share is measured
- * against (see `spendingBase`).
+ * the accounts beneath it, level by level, down to the envelopes. What is open
+ * is shared with the flow above (`useBudgetOpen`): opening an account in one
+ * opens it in the other. Expenses and allocations share the table because
+ * together they are where the income went — which is also what a share is
+ * measured against (see `spendingBase`).
  */
 export default function BudgetGrid({ series, asShare, basis }: Props) {
   const currency = series.operating_currency;
   const locale = getLocale(currency);
-  const expandAll = useAppStore((s) => s.budgetReportExpandAll);
-  const expanded = useAppStore((s) => s.budgetReportExpanded);
-  const toggleGroup = useAppStore((s) => s.toggleBudgetReportGroup);
-  const setExpandAll = useAppStore((s) => s.setBudgetReportExpandAll);
+  const setExpandMode = useAppStore((s) => s.setBudgetReportExpandMode);
   const openDrill = useAppStore((s) => s.openDrill);
+  const { isOpen, toggle } = useBudgetOpen(series);
+  const trees = useMemo(
+    () => ({
+      expenses: sectionGroups(series, "expenses").map(budgetTree),
+      allocations: sectionGroups(series, "allocations").map(budgetTree),
+    }),
+    [series],
+  );
 
   const labels = monthLabels(series.months, locale);
   const base = spendingBase(series, basis);
   const baseTotal = total(base);
-  const isOpen = (account: string) => expanded[account] ?? expandAll;
   const anyOpen = SECTIONS.some((key) =>
-    sectionGroups(series, key).some((g) => g.children.length > 0 && isOpen(g.account)),
+    trees[key].some((g) => g.children.length > 0 && isOpen(g.account)),
   );
 
   const figure = (value: number, against: number) =>
@@ -62,7 +66,7 @@ export default function BudgetGrid({ series, asShare, basis }: Props) {
   const metric = (value: number, against: number) =>
     asShare ? (share(value, against) ?? 0) : value;
 
-  const drill = (row: BudgetSeriesEnvelope, i: number) => {
+  const drill = (row: BudgetNode, i: number) => {
     const { from_date, to_date } = periodToDateRange(series.months[i]);
     openDrill({
       account: row.account,
@@ -72,7 +76,7 @@ export default function BudgetGrid({ series, asShare, basis }: Props) {
     });
   };
 
-  const cells = (row: BudgetSeriesEnvelope, key: BudgetSectionKey, max: number) => (
+  const cells = (row: BudgetNode, key: BudgetSectionKey, max: number) => (
     <>
       {row.value.map((posted, i) => {
         const layers = cellLayers(row, i, basis);
@@ -123,6 +127,40 @@ export default function BudgetGrid({ series, asShare, basis }: Props) {
     </>
   );
 
+  /** A row and, while it is open, the rows beneath it. */
+  const rows = (node: BudgetNode, key: BudgetSectionKey, max: number, depth: number) => {
+    const openable = node.children.length > 0;
+    const open = openable && isOpen(node.account);
+    return (
+      <Fragment key={node.direct ? `${node.account}·direct` : node.account}>
+        <tr className={depth > 0 ? "budget-grid-child" : undefined}>
+          <th
+            className="budget-grid-name"
+            style={depth > 0 ? { paddingLeft: 8 + depth * 14 } : undefined}
+          >
+            {openable ? (
+              <button
+                type="button"
+                className="budget-grid-toggle"
+                aria-expanded={open}
+                onClick={() => toggle(node.account)}
+              >
+                <span className={open ? "chevron open" : "chevron"} aria-hidden="true">
+                  ›
+                </span>
+                {node.label}
+              </button>
+            ) : (
+              <span className="budget-grid-leaf">{node.label}</span>
+            )}
+          </th>
+          {cells(node, key, max)}
+        </tr>
+        {open && node.children.map((child) => rows(child, key, max, depth + 1))}
+      </Fragment>
+    );
+  };
+
   return (
     <div className="budget-grid-wrap">
       <table className="budget-grid">
@@ -132,7 +170,7 @@ export default function BudgetGrid({ series, asShare, basis }: Props) {
               <button
                 type="button"
                 className="budget-link-btn"
-                onClick={() => setExpandAll(!anyOpen)}
+                onClick={() => setExpandMode(anyOpen ? "none" : "all")}
               >
                 {anyOpen ? "Collapse all" : "Expand all"}
               </button>
@@ -145,7 +183,7 @@ export default function BudgetGrid({ series, asShare, basis }: Props) {
         </thead>
         <tbody>
           {SECTIONS.map((key) => {
-            const groups = sectionGroups(series, key);
+            const groups = trees[key];
             if (groups.length === 0) return null;
             const totals = series.totals.map((t) => layersOf(t[key], basis).total);
             // One scale per section: allocations hold the occasional very
@@ -165,40 +203,7 @@ export default function BudgetGrid({ series, asShare, basis }: Props) {
                   ))}
                   <td className="budget-grid-total">{figure(total(totals), baseTotal)}</td>
                 </tr>
-                {groups.map((group) => {
-                  const open = group.children.length > 0 && isOpen(group.account);
-                  return (
-                    <Fragment key={group.account}>
-                      <tr>
-                        <th className="budget-grid-name">
-                          {group.children.length > 0 ? (
-                            <button
-                              type="button"
-                              className="budget-grid-toggle"
-                              aria-expanded={open}
-                              onClick={() => toggleGroup(group.account)}
-                            >
-                              <span className={open ? "chevron open" : "chevron"} aria-hidden="true">
-                                ›
-                              </span>
-                              {group.label}
-                            </button>
-                          ) : (
-                            <span className="budget-grid-leaf">{group.label}</span>
-                          )}
-                        </th>
-                        {cells(group, key, max)}
-                      </tr>
-                      {open &&
-                        group.children.map((child) => (
-                          <tr key={child.account} className="budget-grid-child">
-                            <th className="budget-grid-name">{child.label}</th>
-                            {cells(child, key, max)}
-                          </tr>
-                        ))}
-                    </Fragment>
-                  );
-                })}
+                {groups.map((group) => rows(group, key, max, 0))}
               </Fragment>
             );
           })}

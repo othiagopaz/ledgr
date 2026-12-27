@@ -371,10 +371,13 @@ export default function CommandPalette() {
     );
   }
   budgetCharts("budget-charts:expand", "Budget Charts: Expand All Sub-accounts", () =>
-    useAppStore.getState().setBudgetReportExpandAll(true),
+    useAppStore.getState().setBudgetReportExpandMode("all"),
   );
   budgetCharts("budget-charts:collapse", "Budget Charts: Collapse All Sub-accounts", () =>
-    useAppStore.getState().setBudgetReportExpandAll(false),
+    useAppStore.getState().setBudgetReportExpandMode("none"),
+  );
+  budgetCharts("budget-charts:reset", "Budget Charts: Reset Open Accounts (Flow and Grid)", () =>
+    useAppStore.getState().setBudgetReportExpandMode("auto"),
   );
 
   items.push({

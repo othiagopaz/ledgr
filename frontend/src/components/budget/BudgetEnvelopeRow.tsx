@@ -7,6 +7,10 @@ import EnvelopeBar from './EnvelopeBar';
 
 interface BudgetEnvelopeRowProps {
   envelope: BudgetEnvelope;
+  /** The name shown in the row — the account without its root by default. */
+  label?: string;
+  /** Under a group header (see `groupEnvelopes`): indented beneath it. */
+  grouped?: boolean;
   sectionKey: 'income' | 'expenses' | 'allocations';
   /** Budget month as "YYYY-MM" — used for the drill-down date range. */
   month: string;
@@ -24,6 +28,8 @@ function shortAccount(account: string): string {
 
 export default function BudgetEnvelopeRow({
   envelope,
+  label,
+  grouped = false,
   sectionKey,
   month,
   currency,
@@ -94,13 +100,17 @@ export default function BudgetEnvelopeRow({
   const isGhost = envelope.is_ghost;
 
   return (
-    <tr className={`budget-envelope-row${isGhost ? ' budget-envelope-ghost' : ''}`}>
+    <tr
+      className={`budget-envelope-row${isGhost ? ' budget-envelope-ghost' : ''}${
+        grouped ? ' budget-envelope-grouped' : ''
+      }`}
+    >
       <td
         className="budget-envelope-name budget-envelope-drill"
         title="View transactions"
         onClick={openTransactions}
       >
-        {shortAccount(envelope.account)}
+        {label ?? shortAccount(envelope.account)}
         {isGhost && (
           <span className="budget-ghost-tag" title="Has activity but no budget">
             unbudgeted

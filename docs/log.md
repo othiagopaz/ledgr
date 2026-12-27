@@ -9,6 +9,15 @@ Append-only record of wiki changes, ingests, and lint passes. Most recent first.
 
 ---
 
+## 2026-12-27 — Budget: a deeper account plan, an interactive flow
+
+- Reports → Charts: the Sankey opens on click, to any depth (`Wants` → `Entertainment` → `Leisure`), and the grid became a tree that opens with it — one shared answer to "what is open". Pointing at a node lights its money's path; a click on an account with nothing beneath it lists its transactions. A section that is a coarse split (`Needs` / `Wants`) starts one level open.
+- Budget page: envelopes of a plan one level deeper are grouped under a header for the level above (`Wants`, `Needs`), with its subtotals, and read by their last two levels.
+- The Sankey no longer nets an allocation group over the period: a loan drawn in one month and repaid in others is a `From Loans` source **and** its repayments under `Loans`, each in full (netted, the whole group had become a source and its payments vanished). Expenses still net a refund against its own envelope.
+- See [`features/budgets.md`](features/budgets.md) §6 and §9. No backend change.
+
+---
+
 ## 2026-12-27 — Budget charts: budget → planned → actual, and into Charts
 
 - The month-by-month budget report moved from its own tab into Reports → Charts, in place of the accrual Income vs Expenses chart (which stays on the dashboard). It now reads one figure in three layers: actual (solid), planned (dashed) and **budgeted, not posted** (dotted) — in a month still open an envelope counts the larger of its budget and what is posted, so a budget with no scheduled transactions no longer leaves a hole. A Posted / Forecast / Budget switch picks the basis; an expense past its budget is marked in the grid. See [`features/budgets.md`](features/budgets.md) §9.

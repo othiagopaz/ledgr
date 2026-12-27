@@ -153,11 +153,16 @@ interface AppState {
   /** Posted, forecast (posted + budget still unposted) or the budget alone. */
   budgetReportBasis: BudgetBasis;
   setBudgetReportBasis: (basis: BudgetBasis) => void;
-  /** Whether parent rows show their sub-accounts, unless overridden per row. */
-  budgetReportExpandAll: boolean;
+  /**
+   * Which accounts are opened into the ones beneath them — one answer for the
+   * flow and the grid. `auto` opens what the data suggests (see
+   * `defaultOpenAccounts`), `all` / `none` everything or nothing; a click on
+   * one account overrides the mode for it.
+   */
+  budgetReportExpandMode: 'auto' | 'all' | 'none';
   budgetReportExpanded: Record<string, boolean>;
-  setBudgetReportExpandAll: (expanded: boolean) => void;
-  toggleBudgetReportGroup: (account: string) => void;
+  setBudgetReportExpandMode: (mode: 'auto' | 'all' | 'none') => void;
+  setBudgetReportOpen: (account: string, open: boolean) => void;
 
   // Config
   operatingCurrency: string;
@@ -373,18 +378,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   setBudgetReportShare: (share) => set({ budgetReportShare: share }),
   budgetReportBasis: 'forecast',
   setBudgetReportBasis: (basis) => set({ budgetReportBasis: basis }),
-  budgetReportExpandAll: false,
+  budgetReportExpandMode: 'auto',
   budgetReportExpanded: {},
-  // Expand / collapse all resets the per-row choices: it means "all".
-  setBudgetReportExpandAll: (expanded) =>
-    set({ budgetReportExpandAll: expanded, budgetReportExpanded: {} }),
-  toggleBudgetReportGroup: (account) =>
-    set((s) => ({
-      budgetReportExpanded: {
-        ...s.budgetReportExpanded,
-        [account]: !(s.budgetReportExpanded[account] ?? s.budgetReportExpandAll),
-      },
-    })),
+  // A mode resets the per-account choices: it speaks for every account.
+  setBudgetReportExpandMode: (mode) =>
+    set({ budgetReportExpandMode: mode, budgetReportExpanded: {} }),
+  setBudgetReportOpen: (account, open) =>
+    set((s) => ({ budgetReportExpanded: { ...s.budgetReportExpanded, [account]: open } })),
 
   // Config
   operatingCurrency: 'USD',

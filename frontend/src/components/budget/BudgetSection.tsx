@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { formatAmount, amountSignClass } from '../../utils/format';
 import type { BudgetSection as BudgetSectionData, BudgetEnvelope } from '../../types';
 import BudgetEnvelopeRow from './BudgetEnvelopeRow';
 import AddEnvelopeRow from './AddEnvelopeRow';
+import { envelopeLabel, groupEnvelopes, type EnvelopeGroup } from '../../utils/budgetGroups';
 
 type SortKey = 'account' | 'allocated' | 'realized' | 'free';
 type SortDir = 'asc' | 'desc';
@@ -68,6 +69,31 @@ export default function BudgetSection({
     });
   }
 
+  // Headed groups (see `groupEnvelopes`) follow the same sort as their rows:
+  // by name, or by their own subtotal in the sorted column.
+  const groups = groupEnvelopes(orderedEnvelopes);
+  if (sortKey === null) {
+    // Under a header the rows read by category — `House:Rent`, `House:Taxes` —
+    // so by default they go by name, which keeps a category together.
+    for (const g of groups) {
+      if (!g.header) continue;
+      g.envelopes.sort(
+        (a, b) => Number(a.is_ghost) - Number(b.is_ghost) || a.account.localeCompare(b.account),
+      );
+    }
+  } else {
+    const of = (g: EnvelopeGroup) =>
+      sortKey === 'account' ? (g.header ?? '').toLowerCase() : g.subtotal[sortKey];
+    groups.sort((a, b) => {
+      // The envelopes without a header stay first, whatever the sort.
+      if (!a.header || !b.header) return Number(!!a.header) - Number(!!b.header);
+      const cmp = of(a) < of(b) ? -1 : of(a) > of(b) ? 1 : 0;
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }
+  const groupFreeClass = (free: number) =>
+    section.key === 'income' ? (free <= 0 ? 'positive' : 'amount-zero') : amountSignClass(free);
+
   function sortIndicator(key: SortKey): string {
     if (sortKey !== key) return '';
     return sortDir === 'asc' ? ' ▲' : ' ▼';
@@ -117,17 +143,39 @@ export default function BudgetSection({
               <td colSpan={5}>No envelopes budgeted in this section.</td>
             </tr>
           )}
-          {orderedEnvelopes.map((env) => (
-            <BudgetEnvelopeRow
-              key={env.account}
-              envelope={env}
-              sectionKey={section.key}
-              month={month}
-              currency={currency}
-              includePending={includePending}
-              onSetAllocation={onSetAllocation}
-              saving={savingAccount === env.account}
-            />
+          {groups.map((group) => (
+            <Fragment key={group.account ?? ''}>
+              {group.header && (
+                <tr className="budget-group-row">
+                  <th scope="rowgroup" colSpan={2} className="budget-group-name">
+                    {group.header}
+                  </th>
+                  <td className="num budget-col-allocated">
+                    {formatAmount(group.subtotal.allocated, currency)}
+                  </td>
+                  <td className={`num budget-col-realized ${amountSignClass(group.subtotal.realized)}`}>
+                    {formatAmount(group.subtotal.realized, currency)}
+                  </td>
+                  <td className={`num budget-col-free ${groupFreeClass(group.subtotal.free)}`}>
+                    {formatAmount(group.subtotal.free, currency)}
+                  </td>
+                </tr>
+              )}
+              {group.envelopes.map((env) => (
+                <BudgetEnvelopeRow
+                  key={env.account}
+                  envelope={env}
+                  label={envelopeLabel(env.account, group)}
+                  grouped={!!group.header}
+                  sectionKey={section.key}
+                  month={month}
+                  currency={currency}
+                  includePending={includePending}
+                  onSetAllocation={onSetAllocation}
+                  saving={savingAccount === env.account}
+                />
+              ))}
+            </Fragment>
           ))}
           <AddEnvelopeRow
             sectionKey={section.key}
