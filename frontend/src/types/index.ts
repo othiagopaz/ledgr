@@ -276,17 +276,27 @@ export interface NetWorthResponse {
   planned_series?: NetWorthPoint[];
 }
 
+/** One entry of the Account Balance chart's selection: an account's own
+ *  postings, or — with `subtree` — the account together with its children. */
+export interface AccountScope {
+  account: string;
+  subtree: boolean;
+}
+
 export interface AccountBalanceChildSeries {
   account: string;
   name: string;
+  /** Set when this component is an account rolled up with its children. */
+  subtree?: boolean;
   series: AccountBalancePoint[];
 }
 
 export interface AccountBalanceResponse {
   series: AccountBalancePoint[];
   planned_series?: AccountBalancePoint[];
-  /** Set when `account` is a pure grouping node — `series` is the roll-up of
-   *  `children`, which carry one series per immediate child. */
+  /** Set when the chart covers more than one account's own postings — a
+   *  subtree, or several accounts. `series` is then the combined balance and
+   *  `children` carries one series per component. */
   consolidated?: boolean;
   children?: AccountBalanceChildSeries[];
   planned_children?: AccountBalanceChildSeries[];

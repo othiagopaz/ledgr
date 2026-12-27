@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ComposedChart,
@@ -15,6 +15,16 @@ import { fetchAccountBalanceSeries, fetchAccountNames } from "../../api/client";
 import { useAppStore } from "../../stores/appStore";
 import { useFilterParams } from "../../hooks/useFilterParams";
 import { formatAmount } from "../../utils/format";
+import {
+  buildAccountTree,
+  compactSelection,
+  findNode,
+  scopeLabel,
+  subtreeNames,
+} from "../../utils/accountSelection";
+import type { AccountScope } from "../../types";
+import { XIcon } from "../icons";
+import AccountTreePicker from "./AccountTreePicker";
 import { IntervalSelector } from "./IncomeExpenseChart";
 
 /** Child-line styling, walked in order.  The repo palette is monochrome
@@ -32,7 +42,8 @@ const CHILD_STYLES = [
 
 export default function AccountBalanceChart() {
   const [interval, setInterval] = useState("monthly");
-  const [account, setAccount] = useState("");
+  const selectedNames = useAppStore((s) => s.balanceChartAccounts);
+  const setSelectedNames = useAppStore((s) => s.setBalanceChartAccounts);
   const currency = useAppStore((s) => s.operatingCurrency);
   const viewMode = useAppStore((s) => s.viewMode);
   const filters = useFilterParams();
@@ -42,20 +53,35 @@ export default function AccountBalanceChart() {
     queryFn: fetchAccountNames,
   });
 
+  // The selection is a set of account names (each one its own postings); a
+  // branch selected in full folds into one "account + children" scope, which
+  // is what the request and the legend carry.
+  const names = namesQuery.data?.accounts;
+  const tree = useMemo(() => buildAccountTree(names ?? []), [names]);
+  const selected = useMemo(() => new Set(selectedNames), [selectedNames]);
+  const scopes = useMemo(() => compactSelection(tree, selected), [tree, selected]);
+  const hasSelection = scopes.length > 0;
+
   const { data, isLoading } = useQuery({
-    queryKey: ["account-balance", account, interval, viewMode, filters],
-    queryFn: () => fetchAccountBalanceSeries(account, interval, viewMode, filters),
-    enabled: !!account,
+    queryKey: ["account-balance", scopes, interval, viewMode, filters],
+    queryFn: () => fetchAccountBalanceSeries(scopes, interval, viewMode, filters),
+    enabled: hasSelection,
   });
 
-  const accountNames = namesQuery.data?.accounts || [];
   const series = data?.series || [];
   const children = data?.children || [];
-  // A grouping account (no postings of its own) rolls its children up: the
-  // total is drawn as bars on the left axis — the headline figure — and each
-  // child as a line on an auto-scaled right axis, so a small component stays
+  // Anything wider than one account's own postings — an account with its
+  // children, or several accounts — comes back consolidated: the total is
+  // drawn as bars on the left axis — the headline figure — and each component
+  // as a line on an auto-scaled right axis, so a small component stays
   // readable beside a dominant one without competing with the total.
   const consolidated = !!data?.consolidated && children.length > 0;
+
+  function removeScope(scope: AccountScope) {
+    const node = scope.subtree ? findNode(tree, scope.account) : null;
+    const gone = new Set(node ? subtreeNames(node) : [scope.account]);
+    setSelectedNames(selectedNames.filter((n) => !gone.has(n)));
+  }
 
   const formatTick = (value: number) => {
     if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(0)}k`;
@@ -64,7 +90,7 @@ export default function AccountBalanceChart() {
 
   // Merge the consolidated series and every child series into the single row
   // shape Recharts wants, keyed by child account to survive same-leaf names.
-  const chartData = consolidated
+  const chartData: Record<string, string | number>[] = consolidated
     ? series.map((point, i) => {
         const row: Record<string, string | number> = {
           period: point.period,
@@ -75,37 +101,68 @@ export default function AccountBalanceChart() {
         }
         return row;
       })
-    : series;
+    : series.map((point) => ({ period: point.period, balance: point.balance }));
 
   return (
     <div className="report-chart">
       <div className="report-chart-controls">
-        <select
-          className="report-select"
-          value={account}
-          onChange={(e) => setAccount(e.target.value)}
+        <AccountTreePicker
+          tree={tree}
+          selected={selected}
+          onChange={(next) => setSelectedNames([...next])}
+        />
+        {/* Always rendered (disabled when empty) so the row does not shift. */}
+        <button
+          type="button"
+          className="filter-clear-all account-clear-btn"
+          disabled={selectedNames.length === 0}
+          title="Clear selected accounts"
+          onClick={() => setSelectedNames([])}
         >
-          <option value="">Select account...</option>
-          {accountNames.map((a) => (
-            <option key={a} value={a}>{a}</option>
-          ))}
-        </select>
+          Clear
+        </button>
         <IntervalSelector value={interval} onChange={setInterval} />
       </div>
-      {!account ? (
-        <div className="report-empty">Select an account to view its balance over time</div>
+      {scopes.length > 1 && (
+        <div className="account-chips">
+          {scopes.map((scope) => (
+            <span key={scope.account} className="account-chip">
+              {scopeLabel(scope)}
+              <button
+                type="button"
+                className="account-chip-remove"
+                aria-label={`Remove ${scopeLabel(scope)}`}
+                title={`Remove ${scopeLabel(scope)}`}
+                onClick={() => removeScope(scope)}
+              >
+                <XIcon size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {!hasSelection ? (
+        <div className="report-empty">
+          Select one or more accounts to view their balance over time
+        </div>
       ) : isLoading ? (
         <div className="report-loading">Loading...</div>
       ) : series.length === 0 ? (
-        <div className="report-empty">No data for this account</div>
+        <div className="report-empty">No data for this selection</div>
       ) : (
         <>
           {consolidated && (
             <div className="report-chart-note">
-              <strong>{account}</strong> has no movements of its own — bars show
-              the consolidated balance of its {children.length}{" "}
-              {children.length === 1 ? "child" : "children"} (left axis), lines
-              show each one (right axis, scaled independently).
+              {scopes.length === 1 ? (
+                <>
+                  <strong>{scopes[0].account}</strong> with its children — bars
+                  show the combined balance
+                </>
+              ) : (
+                <>Bars show the combined balance of the {scopes.length} selected accounts</>
+              )}{" "}
+              (left axis), lines show each component (right axis, scaled
+              independently).
             </div>
           )}
           <ResponsiveContainer width="100%" height={consolidated ? 380 : 320}>
@@ -151,7 +208,7 @@ export default function AccountBalanceChart() {
                 <Bar
                   yAxisId="total"
                   dataKey="balance"
-                  name="Consolidated"
+                  name="Total"
                   fill="var(--midnight-800)"
                   radius={[2, 2, 0, 0]}
                   maxBarSize={38}
@@ -177,7 +234,7 @@ export default function AccountBalanceChart() {
                       yAxisId="children"
                       type="monotone"
                       dataKey={child.account}
-                      name={child.name}
+                      name={child.subtree ? `${child.name} + children` : child.name}
                       stroke={style.stroke}
                       strokeDasharray={style.dash}
                       strokeWidth={1.75}

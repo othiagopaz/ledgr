@@ -83,6 +83,20 @@ export default function CommandPalette() {
     },
   });
 
+  // Only while the Account Balance chart has a selection — a palette entry
+  // that can only do nothing is worse than no entry.
+  if (useAppStore.getState().balanceChartAccounts.length > 0) {
+    items.push({
+      id: "action:clear-chart-accounts",
+      label: "Clear Chart Accounts (Account Balance)",
+      group: "Actions",
+      action: () => {
+        useAppStore.getState().setBalanceChartAccounts([]);
+        setCommandPaletteOpen(false);
+      },
+    });
+  }
+
   // Account management. Rename and deactivate act on the account the user is
   // looking at (the open register tab), so they only appear when there is one —
   // a palette entry that can only fail is worse than no entry.
@@ -108,6 +122,23 @@ export default function CommandPalette() {
       setCommandPaletteOpen(false);
     };
 
+    items.push({
+      id: "action:chart-account-balance",
+      label: `Chart Balance — ${focusedAccount} + children`,
+      group: "Actions",
+      action: () => {
+        // The chart's selection is a set of names, each its own postings, so
+        // "with children" is the account plus everything beneath it.
+        const names = accountNamesQuery.data?.accounts || [];
+        useAppStore.getState().setBalanceChartAccounts([
+          focusedAccount,
+          ...names.filter((n) => n.startsWith(focusedAccount + ":")),
+        ]);
+        openTab({ id: "reports", type: "report", label: "Reports" });
+        useCommoditiesUi.getState().setReportsTab("charts");
+        setCommandPaletteOpen(false);
+      },
+    });
     items.push({
       id: "action:rename-account",
       label: `Rename Account — ${focusedAccount}`,

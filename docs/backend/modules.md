@@ -1,6 +1,6 @@
 ---
 type: module
-last_updated: 2026-08-20
+last_updated: 2026-12-27
 ---
 
 # Backend modules — `ledger.py`, `serializers.py`, file mutations
@@ -26,12 +26,19 @@ def get_ledger() -> FavaLedger:
 def init_ledger(path: str) -> FavaLedger:
     ...
 
-def get_filtered_entries(ledger: FavaLedger, view_mode: str = "combined") -> list:
-    """Filter entries by transaction flag (* or !).
+def get_filtered_entries(ledger: FavaLedger, view_mode: str = "combined", *,
+                         account=None, account_any=None, from_date=None,
+                         to_date=None, tags=None, payee=None) -> list:
+    """Filter entries by transaction flag (* or !), then by the global filters.
 
     - "combined" → all entries (default, backward-compatible)
     - "actual"   → only transactions with flag '*'; non-txn entries pass through
     - "planned"  → only transactions with flag '!'; non-txn entries pass through
+
+    `account` (a name or a list) intersects: every name must be touched.
+    `account_any` is the union — one pattern from `account_any_pattern()` that
+    keeps an entry touching at least one of several accounts. Both are Fava's
+    AccountFilter; no custom matching.
     """
     ...
 ```

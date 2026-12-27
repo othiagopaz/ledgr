@@ -69,8 +69,9 @@ function appendFilters(params: URLSearchParams, f?: GlobalFilters): void {
   // unrelated register. It goes to `filter_account` instead, which the
   // backend intersects with the context: only entries touching both.
   if (f.account) {
-    if (params.has("account")) params.set("filter_account", f.account);
-    else params.set("account", f.account);
+    if (params.has("account") || params.has("subtree")) {
+      params.set("filter_account", f.account);
+    } else params.set("account", f.account);
   }
   if (f.from_date) params.set("from_date", f.from_date);
   if (f.to_date) params.set("to_date", f.to_date);
@@ -280,6 +281,7 @@ import type {
   IncomeExpenseResponse,
   NetWorthResponse,
   AccountBalanceResponse,
+  AccountScope,
 } from "../types";
 
 export async function fetchIncomeExpenseSeries(
@@ -294,12 +296,15 @@ export async function fetchIncomeExpenseSeries(
 }
 
 export async function fetchAccountBalanceSeries(
-  account: string,
+  scopes: AccountScope[],
   interval = "monthly",
   viewMode: ViewMode = "combined",
   filters?: GlobalFilters,
 ): Promise<AccountBalanceResponse> {
-  const params = new URLSearchParams({ account, interval });
+  const params = new URLSearchParams({ interval });
+  // `account` charts an account's own postings; `subtree` the account with
+  // all its children. Both repeat — the chart combines everything selected.
+  for (const s of scopes) params.append(s.subtree ? "subtree" : "account", s.account);
   if (viewMode !== "combined") params.set("view_mode", viewMode);
   appendFilters(params, filters);
   return get(`/api/reports/account-balance?${params}`);

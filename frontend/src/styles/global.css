@@ -1828,6 +1828,7 @@ button.acct-edit:hover {
 .report-chart { margin-bottom: 12px; }
 .report-chart-controls { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .report-chart-note { font-size: 12px; color: var(--text-secondary); margin: -4px 0 10px; line-height: 1.45; }
+.report-chart-note-below { margin: 8px 0 0; }
 .report-loading,
 .report-empty {
   padding: 32px;
@@ -1878,6 +1879,137 @@ button.acct-edit:hover {
   box-shadow: 0 0 0 2px var(--color-accent-subtle);
 }
 
+/* Account tree picker — multi-select for the Account Balance chart */
+
+.account-picker { position: relative; }
+.account-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 360px;
+  cursor: pointer;
+  text-align: left;
+}
+.account-picker-trigger.empty { color: var(--color-text-secondary); }
+.account-picker-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-picker-caret { font-size: 10px; color: var(--text-muted); }
+.account-picker-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 360px;
+  max-width: 90vw;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  z-index: 100;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.account-picker-list {
+  overflow-y: auto;
+  max-height: 340px;
+  padding: 4px;
+}
+.account-picker-row { display: flex; align-items: center; }
+.account-picker-chevron {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.account-picker-chevron:hover:not(:disabled) { color: var(--text-primary); }
+.account-picker-chevron:disabled { cursor: default; opacity: 0.5; }
+.account-picker-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  text-align: left;
+}
+.account-picker-item:hover,
+.account-picker-item:focus-visible {
+  background: var(--bg-row-hover);
+  outline: none;
+}
+.account-picker-item.active { color: var(--accent); }
+.account-picker-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-picker-count {
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.filter-check.partial {
+  border-color: var(--accent);
+  background: linear-gradient(var(--accent), var(--accent)) center / 8px 2px no-repeat;
+}
+.account-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border-top: 1px solid var(--border-light);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.account-picker-footer .filter-clear-all:disabled,
+.account-clear-btn:disabled { opacity: 0.4; cursor: default; }
+.account-clear-btn:disabled:hover { color: var(--text-muted); }
+.account-clear-btn { margin-left: -6px; }
+
+.account-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 4px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-family: var(--font-mono);
+}
+.account-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.account-chip-remove:hover { color: var(--amount-negative); }
+
 .report-date-label {
   display: flex;
   align-items: center;
@@ -1910,6 +2042,11 @@ button.acct-edit:hover {
   border-radius: 6px;
 }
 .report-summary-item { display: flex; flex-direction: column; gap: 2px; }
+.report-summary-planned {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+}
 .report-summary-label {
   font-family: var(--font-mono);
   font-size: 10px;

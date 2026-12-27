@@ -1,6 +1,6 @@
 ---
 type: feature
-last_updated: 2026-09-08
+last_updated: 2026-12-27
 ---
 
 # Cmd+K — every user-facing action must be accessible
@@ -30,6 +30,8 @@ When adding a new entry, place it in the correct group and use consistent labels
 - Create actions: `"New"` opens the [Composer](guidelines.md#the-composer-composertsx--one-way-to-post); fast paths `"New — Split"` / `"New — Repeat"` pre-disclose it. (Transactions and series are one surface now — no separate "New Series".)
 - Navigate actions: `"View <Thing>"` — e.g. `"View Dashboard"`, `"View Series"`, `"View Holdings"`, `"View Commodities"`
 - Lens actions: `"Value: <Lens>"` — `Units` / `At cost` / `At market` switch the global conversion lens (a lens, not a filter: it never counts as an active filter and "Clear All Filters" leaves it alone)
+- Contextual account actions appear only while a register tab is focused and carry its name: `"Rename Account — <account>"`, `"Deactivate Account — <account>"`, `"Chart Balance — <account> + children"` (opens Reports → Charts with that account and its children selected in the Account Balance chart)
+- `"Clear Chart Accounts (Account Balance)"` empties the Account Balance chart's selection; listed only while something is selected
 - Commodity actions: `"New — Commodity (buy / sell / exchange)"` pre-discloses the Composer's Commodity wing; `"New Commodity"` declares a symbol; `"Update Price"` adds a `price` directive
 
 ## Keyboard access

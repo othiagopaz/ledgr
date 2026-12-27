@@ -1,11 +1,27 @@
 ---
 type: log
-last_updated: 2026-10-30
+last_updated: 2026-12-27
 ---
 
 # Wiki Log
 
 Append-only record of wiki changes, ingests, and lint passes. Most recent first.
+
+---
+
+## 2026-12-27 — Charts: planned is a style, not a series; Net Worth as columns
+
+- Income vs Expenses and Net Worth no longer give planned its own legend/tooltip entries: each measure is one mark that includes planned, the planned share drawn lighter and dashed; the global toggle is the way to see actual only. Net Worth now carries planned into Assets and Liabilities too. Fixed along the way: planned amounts dropped out of Net Worth in months that had no planned entry of their own.
+- Net Worth is drawn as columns on its own zero-based left axis, with Assets and Liabilities as lines on an independently fitted right axis — on one shared axis a net worth that more than doubled read as flat. See [`features/planned-toggle.md`](features/planned-toggle.md) → "One mark per measure" and "Net Worth: columns for the headline".
+
+---
+
+## 2026-12-27 — Account Balance chart: several accounts, and an account with its children
+
+- The chart's `<select>` (one account, exact match) became a tree picker with multi-select: clicking an account takes it with its children, ⌥-click only that account; a fully-selected branch travels as one `subtree` scope. See [`frontend/guidelines.md`](frontend/guidelines.md) → "Account Balance chart — picking several accounts".
+- `GET /api/reports/account-balance` takes repeatable `account` (own postings) and `subtree` (with descendants); the combined balance comes back with one series per component. `get_filtered_entries` gained `account_any` (union, still Fava's `AccountFilter`). See [`backend/reports.md`](backend/reports.md).
+- Cmd+K: `Chart Balance — <account> + children` on a focused register.
+- A `Clear` button beside the picker empties the selection without opening the menu; Cmd+K: `Clear Chart Accounts (Account Balance)`.
 
 ---
 

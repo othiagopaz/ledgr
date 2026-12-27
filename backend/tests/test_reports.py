@@ -516,17 +516,73 @@ class TestConsolidatedAccountBalance:
     period, or the chart would show two contradictory numbers.
     """
 
-    def test_detects_group_account(self, consolidated_entries) -> None:
-        from routers.reports import _has_descendants, _has_own_postings
+    def test_group_account_takes_its_children(self, consolidated_entries) -> None:
+        from routers.reports import _posted_accounts, _selection_scopes
 
-        assert not _has_own_postings(consolidated_entries, "Assets:Investments")
-        assert _has_descendants(consolidated_entries, "Assets:Investments")
+        posted = _posted_accounts(consolidated_entries)
+        assert _selection_scopes(posted, ["Assets:Investments"], []) == [
+            ("Assets:Investments", True)
+        ]
 
     def test_leaf_account_is_not_consolidated(self, consolidated_entries) -> None:
-        from routers.reports import _has_descendants, _has_own_postings
+        from routers.reports import _posted_accounts, _selection_scopes
 
-        assert _has_own_postings(consolidated_entries, "Assets:Checking")
-        assert not _has_descendants(consolidated_entries, "Assets:Checking")
+        posted = _posted_accounts(consolidated_entries)
+        assert _selection_scopes(posted, ["Assets:Checking"], []) == [
+            ("Assets:Checking", False)
+        ]
+
+    def test_scope_under_a_selected_subtree_is_dropped(
+        self, consolidated_entries
+    ) -> None:
+        """Overlapping scopes would count a posting twice."""
+        from routers.reports import _posted_accounts, _selection_scopes
+
+        posted = _posted_accounts(consolidated_entries)
+        scopes = _selection_scopes(
+            posted,
+            ["Assets:Investments:Big", "Assets:Checking", "Assets:Investments"],
+            ["Assets:Investments", "Assets:Investments:Nested"],
+        )
+        assert scopes == [("Assets:Investments", True), ("Assets:Checking", False)]
+
+    def test_selection_components_reconcile_with_total(
+        self, consolidated_entries
+    ) -> None:
+        from routers.reports import _compute_account_balance_selection
+
+        result = _compute_account_balance_selection(
+            consolidated_entries,
+            [("Assets:Checking", False), ("Assets:Investments:Nested", True)],
+            "monthly",
+        )
+        by_account = {c["account"]: c for c in result["children"]}
+        assert set(by_account) == {"Assets:Checking", "Assets:Investments:Nested"}
+        assert by_account["Assets:Investments:Nested"]["subtree"] is True
+        assert "subtree" not in by_account["Assets:Checking"]
+        # Nested:A + Nested:B roll into the one subtree component.
+        assert by_account["Assets:Investments:Nested"]["series"][-1]["balance"] == (
+            pytest.approx(1250.00)
+        )
+        for i, point in enumerate(result["series"]):
+            parts = sum(c["series"][i]["balance"] for c in result["children"])
+            assert parts == pytest.approx(point["balance"])
+            for c in result["children"]:
+                assert c["series"][i]["period"] == point["period"]
+
+    def test_selection_names_are_relative_to_the_common_parent(self) -> None:
+        from routers.reports import _scope_names
+
+        assert _scope_names(
+            [("Assets:Bank:Checking", False), ("Assets:Bank:Savings", True)]
+        ) == {"Assets:Bank:Checking": "Checking", "Assets:Bank:Savings": "Savings"}
+        # An account and its own child: neither name may collapse to nothing.
+        assert _scope_names(
+            [("Assets:Bank", False), ("Assets:Bank:Savings", False)]
+        ) == {"Assets:Bank": "Bank", "Assets:Bank:Savings": "Bank:Savings"}
+        assert _scope_names(
+            [("Assets:Bank", True), ("Liabilities:Card", False)]
+        ) == {"Assets:Bank": "Assets:Bank", "Liabilities:Card": "Liabilities:Card"}
 
     def test_child_bucket_aggregates_grandchildren(self) -> None:
         from routers.reports import _child_bucket

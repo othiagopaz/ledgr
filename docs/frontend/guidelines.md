@@ -1,6 +1,6 @@
 ---
 type: reference
-last_updated: 2026-10-30
+last_updated: 2026-12-27
 ---
 
 # Front-end guidelines
@@ -280,13 +280,38 @@ reported bug: PLAN-global-filters §5.9 prose said "the global filter wins" and
 that shipped).
 
 Mechanics: `appendFilters` in `api/client.ts` sends the global account as
-`filter_account` whenever the fetcher already set `account` (the page's
-context), and only then; the backend passes both to `get_filtered_entries`,
+`filter_account` whenever the fetcher already set `account` or `subtree` (the
+page's context), and only then; the backend passes both to `get_filtered_entries`,
 which chains one Fava `AccountFilter` per name — each pass narrows the
 survivors, so a list means AND. Opening balances and the chart's `consolidate`
 decision stay anchored on `account` alone. Pages without their own account
 context are untouched — their only account is the global one, sent as `account`
 exactly as before.
+
+### Account Balance chart — picking several accounts
+
+The chart's account control is a tree picker (`reports/AccountTreePicker.tsx`),
+not a `<select>`: it has to answer "these accounts together" and "this account
+and everything under it", which a flat single-choice list cannot.
+
+- **The selection is a set of account names**, each standing for that account's
+  *own* postings, kept in `appStore.balanceChartAccounts` (store state so it
+  survives leaving the Charts tab and Cmd+K can set it). "An account with its
+  children" is simply the account plus every descendant in the set — which is
+  what makes a parent's checkbox tri-state (full / partial / empty).
+- **Clicking an account takes it with its children**; ⌥-click flips that one
+  account alone. The common ask is the plain gesture.
+- **`compactSelection` folds a fully-selected branch into one `subtree`
+  scope** before anything leaves the picker, so the request, the chips and the
+  legend say `Assets:Bank + children` instead of listing a dozen names. A
+  branch with one child unchecked falls back to account-by-account, still
+  folding whatever sub-branches are complete.
+- **Clearing is one click outside the menu**: a `Clear` button sits beside the
+  picker (disabled when nothing is selected, so the row never shifts), besides
+  the one in the panel's footer and the per-scope ✕ on each chip.
+- All of this is pure logic in `utils/accountSelection.ts` (tested); the
+  component only renders it. The backend contract is in
+  [`../backend/reports.md`](../backend/reports.md#account-balance--one-account-an-account-with-its-children-or-several).
 
 ## Data fetching (React Query)
 

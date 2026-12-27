@@ -1154,6 +1154,217 @@ class TestConsolidatedAccountBalanceRouter:
 
 
 # ------------------------------------------------------------------
+# Account balance — several accounts, and an account with its children
+# ------------------------------------------------------------------
+
+SELECTION_FIXTURE = """\
+option "title" "Selection Router Test"
+option "operating_currency" "BRL"
+
+2024-01-01 open Assets:Bank                BRL
+  ledgr-type: "cash"
+2024-01-01 open Assets:Bank:Savings        BRL
+  ledgr-type: "cash"
+2024-01-01 open Assets:Bank:Savings:Goal   BRL
+  ledgr-type: "cash"
+2024-01-01 open Assets:Wallet              BRL
+  ledgr-type: "cash"
+2024-01-01 open Liabilities:Card           BRL
+2024-01-01 open Expenses:Food              BRL
+2024-01-01 open Equity:Opening             BRL
+
+2024-01-01 * "Seed"
+  Assets:Bank           10000.00 BRL
+  Equity:Opening
+
+2024-01-15 * "Save"
+  Assets:Bank:Savings    3000.00 BRL
+  Assets:Bank
+
+2024-02-01 * "Goal"
+  Assets:Bank:Savings:Goal  1000.00 BRL
+  Assets:Bank
+
+2024-02-10 * "Cash"
+  Assets:Wallet           200.00 BRL
+  Assets:Bank
+
+2024-03-05 * "Dinner"
+  Liabilities:Card       -150.00 BRL
+  Expenses:Food
+
+2024-04-01 ! "Planned saving"
+  Assets:Bank:Savings     500.00 BRL
+  Assets:Bank            -500.00 BRL
+"""
+
+BALANCE_URL = "/api/reports/account-balance"
+
+
+@pytest.fixture()
+def selection_client(tmp_path: Path) -> TestClient:
+    """TestClient over a ledger where ``Assets:Bank`` has own postings *and* children."""
+    dst = tmp_path / "selection.beancount"
+    dst.write_text(SELECTION_FIXTURE)
+    ledger_mod.init_ledger(str(dst))
+    from main import app
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def _assert_reconciles(body: dict) -> None:
+    """Components must add up to the total, period by period."""
+    for i, point in enumerate(body["series"]):
+        parts = sum(c["series"][i]["balance"] for c in body["children"])
+        assert parts == pytest.approx(point["balance"])
+        for c in body["children"]:
+            assert c["series"][i]["period"] == point["period"]
+
+
+class TestAccountBalanceSelection:
+    def test_account_alone_charts_only_its_own_postings(
+        self, selection_client: TestClient
+    ) -> None:
+        """An account with postings of its own is not silently rolled up."""
+        r = selection_client.get(
+            BALANCE_URL, params={"account": "Assets:Bank", "view_mode": "actual"}
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert "children" not in body
+        assert body["series"][-1]["balance"] == pytest.approx(5800.00)
+
+    def test_subtree_rolls_up_account_and_children(
+        self, selection_client: TestClient
+    ) -> None:
+        r = selection_client.get(
+            BALANCE_URL, params={"subtree": "Assets:Bank", "view_mode": "actual"}
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["consolidated"] is True
+        assert body["series"][-1]["balance"] == pytest.approx(9800.00)
+        # The account's own postings are a component too; Goal rolls into Savings.
+        assert [(c["name"], c["series"][-1]["balance"]) for c in body["children"]] == [
+            ("Bank (own)", pytest.approx(5800.00)),
+            ("Savings", pytest.approx(4000.00)),
+        ]
+        _assert_reconciles(body)
+
+    def test_several_accounts_combine_with_one_component_each(
+        self, selection_client: TestClient
+    ) -> None:
+        r = selection_client.get(
+            BALANCE_URL,
+            params={
+                "account": ["Assets:Wallet", "Liabilities:Card"],
+                "view_mode": "actual",
+            },
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["consolidated"] is True
+        assert body["series"][-1]["balance"] == pytest.approx(50.00)
+        assert [c["name"] for c in body["children"]] == [
+            "Assets:Wallet",
+            "Liabilities:Card",
+        ]
+        _assert_reconciles(body)
+
+    def test_accounts_and_subtrees_mix(self, selection_client: TestClient) -> None:
+        r = selection_client.get(
+            BALANCE_URL,
+            params={
+                "account": "Assets:Wallet",
+                "subtree": "Assets:Bank:Savings",
+                "view_mode": "actual",
+            },
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["series"][-1]["balance"] == pytest.approx(4200.00)
+        assert [(c["name"], c.get("subtree", False)) for c in body["children"]] == [
+            ("Bank:Savings", True),
+            ("Wallet", False),
+        ]
+        _assert_reconciles(body)
+
+    def test_overlapping_selection_counts_each_posting_once(
+        self, selection_client: TestClient
+    ) -> None:
+        plain = selection_client.get(
+            BALANCE_URL, params={"subtree": "Assets:Bank", "view_mode": "actual"}
+        ).json()
+        overlapping = selection_client.get(
+            BALANCE_URL,
+            params={
+                "subtree": "Assets:Bank",
+                "account": ["Assets:Bank", "Assets:Bank:Savings"],
+                "view_mode": "actual",
+            },
+        ).json()
+        assert overlapping == plain
+
+    def test_filter_account_intersects_the_whole_selection(
+        self, selection_client: TestClient
+    ) -> None:
+        """Bank ∪ Card, narrowed to what touches Wallet: the one cash withdrawal."""
+        r = selection_client.get(
+            BALANCE_URL,
+            params={
+                "account": ["Assets:Bank", "Liabilities:Card"],
+                "filter_account": "Assets:Wallet",
+                "view_mode": "actual",
+            },
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert [p["period"] for p in body["series"]] == ["2024-02"]
+        assert body["series"][-1]["balance"] == pytest.approx(-200.00)
+
+    def test_selection_comparative_splits_actual_and_planned(
+        self, selection_client: TestClient
+    ) -> None:
+        r = selection_client.get(
+            BALANCE_URL,
+            params={
+                "account": "Assets:Wallet",
+                "subtree": "Assets:Bank:Savings",
+                "view_mode": "comparative",
+            },
+        )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["consolidated"] is True
+        assert body["series"][-1]["balance"] == pytest.approx(4200.00)
+        assert body["planned_series"][-1]["balance"] == pytest.approx(500.00)
+        assert [c["name"] for c in body["planned_children"]] == ["Bank:Savings"]
+
+    def test_empty_selection_is_rejected(self, selection_client: TestClient) -> None:
+        assert selection_client.get(BALANCE_URL).status_code == 422
+
+
+class TestAccountAnyPattern:
+    def test_matches_exact_accounts_and_subtrees_only(self) -> None:
+        import re
+
+        pattern = re.compile(
+            ledger_mod.account_any_pattern(
+                [("Assets:Bank", False), ("Assets:Inv.est", True)]
+            ),
+            re.IGNORECASE,
+        )
+        assert pattern.search("Assets:Bank")
+        assert not pattern.search("Assets:Bank:Savings")
+        assert not pattern.search("Assets:Banking")
+        assert pattern.search("Assets:Inv.est")
+        assert pattern.search("Assets:Inv.est:Fund")
+        assert not pattern.search("Assets:Inv.estor")
+        assert not pattern.search("Assets:InvXest")
+        assert not pattern.search("Old:Assets:Bank")
+
+
+# ------------------------------------------------------------------
 # Deactivation cascade
 # ------------------------------------------------------------------
 

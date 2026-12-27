@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import os
+import re
 
 from beancount.core import data
 from beancount.ops.summarize import clamp_opt, truncate
@@ -84,11 +85,25 @@ def get_ledger() -> FavaLedger:
     return _ledger
 
 
+def account_any_pattern(scopes: list[tuple[str, bool]]) -> str:
+    """Regex for Fava's ``AccountFilter`` matching any of several accounts.
+
+    ``scopes`` are ``(account, with_children)`` pairs.  ``with_children`` also
+    matches every descendant; without it only the account itself does.
+    """
+    alternatives = [
+        re.escape(name) + ("(?::|$)" if with_children else "$")
+        for name, with_children in scopes
+    ]
+    return "^(?:" + "|".join(alternatives) + ")"
+
+
 def get_filtered_entries(
     ledger: FavaLedger,
     view_mode: str = "combined",
     *,
     account: str | list[str] | None = None,
+    account_any: str | None = None,
     from_date: datetime.date | None = None,
     to_date: datetime.date | None = None,
     tags: list[str] | None = None,
@@ -125,6 +140,14 @@ def get_filtered_entries(
         for name in [account] if isinstance(account, str) else account:
             if name:
                 entries = AccountFilter(name).apply(entries)
+
+    # ``account_any`` is the union counterpart: one pattern, built by
+    # ``account_any_pattern``, that keeps an entry touching *at least one* of
+    # several accounts.  Still Fava's AccountFilter — it takes a regular
+    # expression as readily as a parent account — so the union is a single
+    # pass and no custom matching.  It intersects with ``account`` above.
+    if account_any:
+        entries = AccountFilter(account_any).apply(entries)
 
     # 3. Tags + payee — Fava's AdvancedFilter (query syntax parser)
     filter_parts: list[str] = []

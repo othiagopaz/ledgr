@@ -138,6 +138,13 @@ interface AppState {
   conversion: Conversion;
   setConversion: (conversion: Conversion) => void;
 
+  // Accounts charted by Reports → Account Balance. Each name stands for that
+  // account's own postings; "with children" is the account plus its
+  // descendants (see utils/accountSelection). Store state so the selection
+  // survives leaving the Charts tab and Cmd+K can set it.
+  balanceChartAccounts: string[];
+  setBalanceChartAccounts: (accounts: string[]) => void;
+
   // Config
   operatingCurrency: string;
   setOperatingCurrency: (currency: string) => void;
@@ -344,6 +351,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     persistConversion(conversion);
     set({ conversion });
   },
+
+  balanceChartAccounts: [],
+  setBalanceChartAccounts: (accounts) => set({ balanceChartAccounts: accounts }),
 
   // Config
   operatingCurrency: 'USD',

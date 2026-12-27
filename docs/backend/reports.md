@@ -1,6 +1,6 @@
 ---
 type: pattern
-last_updated: 2026-09-08
+last_updated: 2026-12-27
 ---
 
 # Accounting reports — correct Fava usage
@@ -93,45 +93,74 @@ trees, date_ranges = ledger.interval_balances(
 )
 ```
 
-## Account balance — grouping accounts
+## Account balance — one account, an account with its children, or several
 
-`GET /api/reports/account-balance` matches the requested account **exactly**, so
-a pure grouping node (`Assets:Investments`, which has children but no postings
-of its own) would chart a flat zero line — accurate but useless.
+`GET /api/reports/account-balance` charts a **selection**, given by two
+repeatable parameters:
 
-When the account has no own postings *and* has descendants, the endpoint rolls
-the children up instead and adds three fields:
+| Parameter | Charts |
+|---|---|
+| `account=X` | `X`'s **own** postings — an exact match, children not included |
+| `subtree=X` | `X` together with every descendant |
+
+`_selection_scopes` turns them into non-overlapping `(account, with_children)`
+scopes. Two rules live there:
+
+- An `account` that is a pure grouping node (`Assets:Investments`: children but
+  no postings of its own) is treated as a `subtree` — matched exactly it would
+  chart a flat zero line, accurate but useless. **Detection uses
+  `ledger.all_entries`**, not the filtered entries: the account filter itself
+  would mask whether the account has own postings.
+- A scope already covered by a selected subtree is dropped, so no posting is
+  counted twice.
+
+A single plain account answers `{"series": [...]}` and nothing else. Anything
+wider answers the combined balance plus one series per component:
 
 ```jsonc
 {
   "consolidated": true,
-  "series":   [ /* running sum of ALL descendants */ ],
+  "series":   [ /* running sum of the whole selection */ ],
   "children": [ { "account": "...", "name": "Personnalite", "series": [...] } ]
 }
 ```
 
-Rules that the tests pin:
+What the components are depends on the selection:
 
-- **Detection uses `ledger.all_entries`**, not the filtered entries — the
-  account filter itself would mask whether the account has own postings.
-- **Children are one level down**; grandchildren aggregate into them
-  (`Investments:Personnalite:Float` → `Personnalite`). Drill deeper by
-  selecting that child, which consolidates in turn.
-- **Children reconcile with the total in every period** — the sum of the child
-  series equals `series` at each index. A regression here shows the reader two
-  contradictory numbers on one chart.
+- **One subtree** → its immediate children; grandchildren aggregate into them
+  (`Investments:Personnalite:Float` → `Personnalite`). Postings on the account
+  itself form one more component, named `"<leaf> (own)"`. Drill deeper by
+  selecting a child.
+- **Several scopes** → one component per scope, flagged `"subtree": true` when
+  it is an account rolled up with its children. `name` is the account relative
+  to the selection's common parent (`Checking`, `Savings`), falling back to the
+  full name across different roots.
+
+Rules that the tests pin (all in `_compute_bucketed_balance`, which every
+consolidated shape goes through):
+
+- **Components reconcile with the total in every period** — the sum of the
+  child series equals `series` at each index. A regression here shows the
+  reader two contradictory numbers on one chart.
 - **Every child series is index-aligned** with `series` (zero-filled before its
   first movement), so the frontend can zip them into one row per period.
-- **Children that round to zero in every period are dropped** — an account
+- **Components that round to zero in every period are dropped** — an account
   opened but never moved must not add a flat line. Note this is a *period-end*
   test: an account that accrues and settles inside every period is correctly
   omitted at that granularity.
-- Children are ordered by **descending final absolute balance**.
-- A leaf account's response is **unchanged** (`{"series": [...]}` only).
+- Components are ordered by **descending final absolute balance**.
 
-The frontend draws the total as **bars** on the left axis and each child as a
-**line** on an independently-scaled right axis, so a small component stays
-readable beside a dominant one without competing with the total.
+Entries are narrowed to the selection with Fava's `AccountFilter`: a single
+scope passes the account name as before; several pass one regular expression
+built by `ledger.account_any_pattern` (`get_filtered_entries(account_any=…)`),
+which keeps an entry touching *any* of them. `filter_account` — the global
+Account filter — still intersects with the whole selection.
+
+The frontend draws the total as **bars** on the left axis and each component as
+a **line** on an independently-scaled right axis, so a small component stays
+readable beside a dominant one without competing with the total. The picker
+that builds the selection is described in
+[`../frontend/guidelines.md`](../frontend/guidelines.md#account-balance-chart--picking-several-accounts).
 
 ## BQL queries
 

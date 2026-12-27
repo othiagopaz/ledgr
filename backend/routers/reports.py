@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime
 from decimal import Decimal
+from collections.abc import Callable
 from typing import Any
 
 from beancount.core import data, realization
@@ -24,7 +25,7 @@ from fava.core import FavaLedger
 from fava.core.inventory import CounterInventory
 
 from cashflow import date_to_period
-from ledger import get_filtered_entries, get_ledger
+from ledger import account_any_pattern, get_filtered_entries, get_ledger
 from serializers import (
     CONVERSION_LENSES,
     attach_other_currencies_to_balance_tree,
@@ -216,32 +217,29 @@ def _compute_account_balance(
     ]
 
 
-def _compute_account_balance_consolidated(
+def _compute_bucketed_balance(
     entries: list,
-    account: str,
+    bucket_of: Callable[[str], str | None],
     interval: str,
     conversion: str = "units",
     prices: FavaPriceMap | None = None,
     oc: str = "",
-) -> dict[str, Any]:
-    """Consolidated balance of a parent account plus a series per child.
+) -> tuple[list[dict], dict[str, list[dict]]]:
+    """Running total of a set of postings, split into component series.
 
-    Used when ``account`` has **no postings of its own** but has descendants —
-    a pure grouping node like ``Assets:Investments``.  Matching it exactly
-    (as ``_compute_account_balance`` does) yields a flat zero line, which is
-    accurate but useless; the balance a reader wants is the roll-up of its
-    children.
+    ``bucket_of`` maps a posting's account to the component it belongs to, or
+    ``None`` when the posting is outside the charted selection.  Every posting
+    lands in exactly one component, so the components reconcile with the total
+    in every period.
 
-    ``consolidated`` is the running sum of every descendant.  ``children`` holds
-    one running series per immediate child (grandchildren aggregated into it,
-    see ``_child_bucket``), so the chart can plot composition against the total.
-    Children are ordered by descending final absolute balance — the largest
+    Returns ``(total_series, {component: series})``.  Component series are
+    index-aligned with the total (zero before a component's first movement).
+    Components that round to zero in every period are dropped — an account
+    opened but never moved would otherwise add a flat line at zero — and the
+    rest are ordered by descending final absolute balance: the largest
     component first, which is the reading order that matters.
-
-    Returns ``{"series": [...], "children": [{"account", "name", "series"}]}``.
     """
     prices = _prices_or_empty(prices)
-    prefix = account + ":"
     txns = sorted(
         [e for e in entries if isinstance(e, data.Transaction)],
         key=lambda t: t.date,
@@ -254,14 +252,19 @@ def _compute_account_balance_consolidated(
     # period → snapshot of (total, {child: balance}) — valued lazily below
     period_total: dict[str, tuple[CounterInventory, Decimal]] = {}
     period_children: dict[str, dict[str, tuple[CounterInventory, Decimal]]] = {}
+    buckets: dict[str, str | None] = {}
 
     for txn in txns:
         for p in txn.postings:
-            if p.units is None or not p.account.startswith(prefix):
+            if p.units is None:
+                continue
+            if p.account not in buckets:
+                buckets[p.account] = bucket_of(p.account)
+            bucket = buckets[p.account]
+            if bucket is None:
                 continue
             total_inv.add_position(p)
             total_units += p.units.number
-            bucket = _child_bucket(p.account, account)
             child_inv.setdefault(bucket, CounterInventory()).add_position(p)
             child_units[bucket] = child_units.get(bucket, Decimal(0)) + p.units.number
         period = date_to_period(txn.date, interval)
@@ -289,8 +292,6 @@ def _compute_account_balance_consolidated(
         for c in child_inv
     }
 
-    # Drop children that are zero across every period — an account opened but
-    # never moved would otherwise add a flat line at zero.
     contributing = [
         c for c in valued_children
         if any(decimal_to_report_number(v) != 0 for v in valued_children[c].values())
@@ -300,42 +301,164 @@ def _compute_account_balance_consolidated(
         key=lambda c: -abs(valued_children[c][last]) if last else Decimal(0)
     )
 
-    children = [
-        {
-            "account": c,
-            "name": c[len(prefix):],
-            "series": [
-                {"period": p, "balance": decimal_to_report_number(valued_children[c][p])}
-                for p in periods
-            ],
-        }
+    return series, {
+        c: [
+            {"period": p, "balance": decimal_to_report_number(valued_children[c][p])}
+            for p in periods
+        ]
         for c in contributing
-    ]
+    }
 
+
+def _compute_account_balance_consolidated(
+    entries: list,
+    account: str,
+    interval: str,
+    conversion: str = "units",
+    prices: FavaPriceMap | None = None,
+    oc: str = "",
+) -> dict[str, Any]:
+    """Balance of an account **with its children**, plus a series per child.
+
+    Matching a pure grouping node like ``Assets:Investments`` exactly (as
+    ``_compute_account_balance`` does) yields a flat zero line, which is
+    accurate but useless; the balance a reader wants is the roll-up of its
+    children.  The same roll-up serves an account that *does* have postings of
+    its own when the reader asks for it together with its children.
+
+    ``series`` is the running sum of the account and every descendant.
+    ``children`` holds one running series per immediate child (grandchildren
+    aggregated into it, see ``_child_bucket``), so the chart can plot
+    composition against the total.  Postings on the account itself form one
+    more component, named ``"<leaf> (own)"``, so the components still
+    reconcile with the total.
+
+    Returns ``{"series": [...], "children": [{"account", "name", "series"}]}``.
+    """
+    prefix = account + ":"
+
+    def bucket_of(posting_account: str) -> str | None:
+        if posting_account == account:
+            return account
+        if posting_account.startswith(prefix):
+            return _child_bucket(posting_account, account)
+        return None
+
+    series, components = _compute_bucketed_balance(
+        entries, bucket_of, interval, conversion, prices, oc
+    )
+    children = []
+    for c, child_series in components.items():
+        if c == account:
+            children.append({
+                "account": c,
+                "name": f"{account.rsplit(':', 1)[-1]} (own)",
+                "series": child_series,
+            })
+        else:
+            children.append({"account": c, "name": c[len(prefix):], "series": child_series})
     return {"series": series, "children": children}
 
 
-def _has_own_postings(entries: list, account: str) -> bool:
-    """True if any transaction posts directly to ``account`` itself."""
-    return any(
-        p.account == account
+def _selection_scopes(
+    posted: set[str], accounts: list[str], subtrees: list[str]
+) -> list[tuple[str, bool]]:
+    """Normalise a charted selection into non-overlapping scopes.
+
+    A scope is ``(account, with_children)``.  ``subtrees`` always take their
+    children; an entry of ``accounts`` takes them only when it is a pure
+    grouping node (no postings of its own but some beneath it) — charted
+    alone it would be a flat zero line.  ``posted`` is the set of accounts
+    that carry postings in the *unfiltered* ledger: the account filter itself
+    would mask the distinction.
+
+    A scope already covered by a selected subtree is dropped, so no posting
+    is ever counted twice.
+    """
+    scopes: dict[str, bool] = {}
+    for name in subtrees:
+        if name:
+            scopes[name] = True
+    for name in accounts:
+        if not name or scopes.get(name):
+            continue
+        prefix = name + ":"
+        scopes[name] = name not in posted and any(a.startswith(prefix) for a in posted)
+
+    roots = [name for name, with_children in scopes.items() if with_children]
+    return [
+        (name, with_children)
+        for name, with_children in scopes.items()
+        if not any(name.startswith(root + ":") for root in roots)
+    ]
+
+
+def _scope_names(scopes: list[tuple[str, bool]]) -> dict[str, str]:
+    """Short legend names: each account relative to the selection's common parent.
+
+    ``Assets:Bank:Checking`` + ``Assets:Bank:Savings`` read as ``Checking`` and
+    ``Savings``; accounts under different roots keep their full names.
+    """
+    parents = [name.split(":")[:-1] for name, _ in scopes]
+    common = 0
+    for parts in zip(*parents):
+        if len(set(parts)) != 1:
+            break
+        common += 1
+    return {name: ":".join(name.split(":")[common:]) for name, _ in scopes}
+
+
+def _compute_account_balance_selection(
+    entries: list,
+    scopes: list[tuple[str, bool]],
+    interval: str,
+    conversion: str = "units",
+    prices: FavaPriceMap | None = None,
+    oc: str = "",
+) -> dict[str, Any]:
+    """Combined balance of several selected accounts, plus a series for each.
+
+    ``series`` is the running sum across the whole selection; ``children``
+    carries one series per scope — an account alone, or an account rolled up
+    with its children (flagged ``subtree``).  ``scopes`` must not overlap
+    (see ``_selection_scopes``), which is what keeps the components
+    reconciling with the total.
+    """
+    exact = {name for name, with_children in scopes if not with_children}
+    rolled = {name for name, with_children in scopes if with_children}
+
+    def bucket_of(posting_account: str) -> str | None:
+        if posting_account in exact:
+            return posting_account
+        parts = posting_account.split(":")
+        for depth in range(len(parts), 0, -1):
+            candidate = ":".join(parts[:depth])
+            if candidate in rolled:
+                return candidate
+        return None
+
+    series, components = _compute_bucketed_balance(
+        entries, bucket_of, interval, conversion, prices, oc
+    )
+    names = _scope_names(scopes)
+    children = []
+    for c, child_series in components.items():
+        child: dict[str, Any] = {"account": c, "name": names[c], "series": child_series}
+        if c in rolled:
+            child["subtree"] = True
+        children.append(child)
+    return {"series": series, "children": children}
+
+
+def _posted_accounts(entries: list) -> set[str]:
+    """Every account that carries at least one posting of its own."""
+    return {
+        p.account
         for e in entries
         if isinstance(e, data.Transaction)
         for p in e.postings
         if p.units is not None
-    )
-
-
-def _has_descendants(entries: list, account: str) -> bool:
-    """True if any transaction posts to a descendant of ``account``."""
-    prefix = account + ":"
-    return any(
-        p.account.startswith(prefix)
-        for e in entries
-        if isinstance(e, data.Transaction)
-        for p in e.postings
-        if p.units is not None
-    )
+    }
 
 
 def _compute_net_worth(
@@ -652,7 +775,8 @@ def get_income_expense(
 
 @router.get("/api/reports/account-balance")
 def get_account_balance(
-    account: str = Query(...),
+    account: list[str] = Query([]),
+    subtree: list[str] = Query([]),
     filter_account: str | None = Query(None),
     from_date: str | None = Query(None),
     to_date: str | None = Query(None),
@@ -663,61 +787,76 @@ def get_account_balance(
     conversion: str = Query("at_value"),
     ledger: FavaLedger = Depends(get_ledger),
 ) -> dict[str, Any]:
-    """Running balance of a specific account over time.
+    """Running balance of one or more accounts over time.
 
-    ``account`` is what the chart is *about*; ``filter_account`` is the global
-    filter layered on top. They intersect, so the series narrows to the flows
-    the two share instead of the chart silently re-pointing to the filter.
-    The ``consolidate`` decision stays a fact about ``account`` alone.
+    ``account`` and ``subtree`` (both repeatable) are what the chart is
+    *about*: ``account`` charts that account's own postings, ``subtree`` the
+    account together with all its descendants.  ``filter_account`` is the
+    global filter layered on top.  They intersect, so the series narrows to
+    the flows the two share instead of the chart silently re-pointing to the
+    filter.  How the selection is split into scopes stays a fact about the
+    selection alone (see ``_selection_scopes``).
+
+    One account alone answers ``{"series"}``.  Anything wider — a subtree, or
+    several accounts — answers the combined ``series`` plus ``children``, one
+    series per component, and ``consolidated: true``.
     """
+    # A parent account with no postings of its own (e.g. ``Assets:Investments``)
+    # matches nothing exactly and would chart a flat zero line.  Detect that on
+    # the *unfiltered* ledger — the account filter itself would mask the
+    # distinction — and roll up its children instead.
+    scopes = _selection_scopes(_posted_accounts(ledger.all_entries), account, subtree)
+    if not scopes:
+        raise HTTPException(
+            status_code=422,
+            detail="Select at least one account (account=… or subtree=…).",
+        )
+
     oc = ledger.options["operating_currency"][0]
     lens = _lens(conversion, ledger)
-    fkw = dict(
-        account=[a for a in (account, filter_account) if a],
+    fkw: dict[str, Any] = dict(
+        account=filter_account,
         from_date=datetime.date.fromisoformat(from_date) if from_date else None,
         to_date=datetime.date.fromisoformat(to_date) if to_date else None,
         tags=tags or None,
         payee=payee,
     )
     ckw = dict(conversion=lens, prices=ledger.prices, oc=oc)
-    # A parent account with no postings of its own (e.g. ``Assets:Investments``)
-    # matches nothing exactly and would chart a flat zero line.  Detect that on
-    # the *unfiltered* ledger — the account filter itself would mask the
-    # distinction — and roll up its children instead.
-    consolidate = not _has_own_postings(
-        ledger.all_entries, account
-    ) and _has_descendants(ledger.all_entries, account)
+
+    if len(scopes) == 1:
+        # A single account keeps Fava's plain parent-account match.
+        name, with_children = scopes[0]
+        fkw["account"] = [a for a in (name, filter_account) if a]
+        if with_children:
+            def compute(entries: list) -> dict[str, Any]:
+                return _compute_account_balance_consolidated(
+                    entries, name, interval, **ckw
+                )
+        else:
+            def compute(entries: list) -> dict[str, Any]:
+                return {
+                    "series": _compute_account_balance(entries, name, interval, **ckw)
+                }
+    else:
+        fkw["account_any"] = account_any_pattern(scopes)
+
+        def compute(entries: list) -> dict[str, Any]:
+            return _compute_account_balance_selection(entries, scopes, interval, **ckw)
 
     if view_mode == "comparative":
-        if consolidate:
-            actual = _compute_account_balance_consolidated(
-                get_filtered_entries(ledger, "actual", **fkw), account, interval, **ckw
-            )
-            planned = _compute_account_balance_consolidated(
-                get_filtered_entries(ledger, "planned", **fkw), account, interval, **ckw
-            )
-            return {
-                "series": actual["series"],
-                "children": actual["children"],
-                "planned_series": planned["series"],
-                "planned_children": planned["children"],
-                "consolidated": True,
-            }
-        return {
-            "series": _compute_account_balance(
-                get_filtered_entries(ledger, "actual", **fkw), account, interval, **ckw
-            ),
-            "planned_series": _compute_account_balance(
-                get_filtered_entries(ledger, "planned", **fkw), account, interval, **ckw
-            ),
-        }
-
-    entries = get_filtered_entries(ledger, view_mode, **fkw)
-    if consolidate:
-        result = _compute_account_balance_consolidated(entries, account, interval, **ckw)
-        result["consolidated"] = True
+        actual = compute(get_filtered_entries(ledger, "actual", **fkw))
+        planned = compute(get_filtered_entries(ledger, "planned", **fkw))
+        result = {"series": actual["series"], "planned_series": planned["series"]}
+        if "children" in actual:
+            result["children"] = actual["children"]
+            result["planned_children"] = planned["children"]
+            result["consolidated"] = True
         return result
-    return {"series": _compute_account_balance(entries, account, interval, **ckw)}
+
+    result = compute(get_filtered_entries(ledger, view_mode, **fkw))
+    if "children" in result:
+        result["consolidated"] = True
+    return result
 
 
 @router.get("/api/reports/net-worth")
