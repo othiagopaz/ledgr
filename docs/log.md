@@ -9,6 +9,12 @@ Append-only record of wiki changes, ingests, and lint passes. Most recent first.
 
 ---
 
+## 2026-12-27 — Budget page: categories that fold, and a share
+
+- Every second-level account now heads its envelopes (`Loans` → `KA`), not only those of a deeper plan; a click on a header folds them into it (Cmd+K: Collapse / Expand All Categories). A quiet % in the last column is the share of everything that comes in during the month, with the flow chart's denominator. See [`features/budgets.md`](features/budgets.md) §6.
+
+---
+
 ## 2026-12-27 — Budget: a deeper account plan, an interactive flow
 
 - Reports → Charts: the Sankey opens on click, to any depth (`Wants` → `Entertainment` → `Leisure`), and the grid became a tree that opens with it — one shared answer to "what is open". Pointing at a node lights its money's path; a click on an account with nothing beneath it lists its transactions. A section that is a coarse split (`Needs` / `Wants`) starts one level open.

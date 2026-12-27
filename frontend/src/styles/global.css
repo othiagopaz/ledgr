@@ -3379,7 +3379,7 @@ button.acct-edit:hover {
   background: var(--bg-editor);
   color: var(--color-text-primary);
 }
-/* A parent heading its envelopes (an account plan one level deeper). */
+/* A category heading its envelopes; a click folds them into it. */
 .budget-table .budget-group-row th,
 .budget-group-row td {
   padding: 14px 12px 6px;
@@ -3389,9 +3389,37 @@ button.acct-edit:hover {
   text-transform: none;
   letter-spacing: 0;
   color: var(--color-text-primary);
+  vertical-align: middle;
 }
 .budget-group-row td.num { cursor: default; }
-.budget-envelope-grouped .budget-envelope-name { padding-left: 24px; }
+.budget-group-count {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--color-text-tertiary);
+}
+.budget-envelope-grouped .budget-envelope-name { padding-left: 26px; }
+/* An account that is a category of its own reads as a header too; its name
+   lines up with the others', past where their chevron sits. */
+.budget-envelope-heading td {
+  padding-top: 14px;
+  border-bottom-color: var(--color-border-default);
+  font-weight: 600;
+}
+.budget-envelope-heading .budget-envelope-name { padding-left: 26px; }
+.budget-envelope-heading .budget-ghost-tag { font-weight: 400; }
+/* A share of the month's inflow: quiet, in the last column. */
+.budget-table .budget-col-share,
+.budget-table .budget-group-row td.budget-col-share,
+.budget-subtotal-row td.budget-col-share {
+  width: 56px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  cursor: default;
+}
 .budget-empty-row td {
   padding: 10px 12px;
   color: var(--color-text-tertiary);

@@ -292,6 +292,18 @@ export default function CommandPalette() {
   budgetAction("budget:next-month", "Budget: Next Month", "next-month");
   budgetAction("budget:prev-month", "Budget: Previous Month", "prev-month");
   budgetAction("budget:copy-last-month", "Budget: Copy From Last Month", "copy-last-month");
+  for (const collapsed of [true, false]) {
+    items.push({
+      id: collapsed ? "budget:collapse-categories" : "budget:expand-categories",
+      label: collapsed ? "Budget: Collapse All Categories" : "Budget: Expand All Categories",
+      group: "Budget",
+      action: () => {
+        openTab({ id: "budget", type: "budget", label: "Budget" });
+        useAppStore.getState().setBudgetGroupsCollapsed(collapsed);
+        setCommandPaletteOpen(false);
+      },
+    });
+  }
 
   items.push({
     id: "view:dashboard",

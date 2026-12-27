@@ -77,6 +77,15 @@ interface AppState {
   requestBudgetNav: (action: BudgetNavAction) => void;
   consumeBudgetNav: () => void;
 
+  /**
+   * Budget page: which categories (second-level accounts) are folded into
+   * their header. One default for all, and a click on one overrides it.
+   */
+  budgetGroupsCollapsed: boolean;
+  budgetGroupCollapsed: Record<string, boolean>;
+  setBudgetGroupsCollapsed: (collapsed: boolean) => void;
+  setBudgetGroupCollapsed: (account: string, collapsed: boolean) => void;
+
   // Composer (unified posting surface — replaces the old txn + series modals).
   composerOpen: boolean;
   composerTxn: Transaction | null;          // editing one occurrence / plain txn
@@ -225,6 +234,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     })),
   consumeBudgetNav: () =>
     set((s) => ({ budgetNavConsumedId: s.budgetNavRequestId })),
+
+  budgetGroupsCollapsed: false,
+  budgetGroupCollapsed: {},
+  // Collapse / expand all resets the per-category choices: it means "all".
+  setBudgetGroupsCollapsed: (collapsed) =>
+    set({ budgetGroupsCollapsed: collapsed, budgetGroupCollapsed: {} }),
+  setBudgetGroupCollapsed: (account, collapsed) =>
+    set((s) => ({ budgetGroupCollapsed: { ...s.budgetGroupCollapsed, [account]: collapsed } })),
 
   // Composer
   composerOpen: false,

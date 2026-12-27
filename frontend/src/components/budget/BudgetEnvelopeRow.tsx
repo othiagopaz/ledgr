@@ -11,6 +11,13 @@ interface BudgetEnvelopeRowProps {
   label?: string;
   /** Under a group header (see `groupEnvelopes`): indented beneath it. */
   grouped?: boolean;
+  /**
+   * A category of its own (`Income:Interest`): the row is drawn as a category
+   * header, so no name on the page stands without one.
+   */
+  heading?: boolean;
+  /** Its share of the month's inflow, already formatted. */
+  share: string;
   sectionKey: 'income' | 'expenses' | 'allocations';
   /** Budget month as "YYYY-MM" — used for the drill-down date range. */
   month: string;
@@ -30,6 +37,8 @@ export default function BudgetEnvelopeRow({
   envelope,
   label,
   grouped = false,
+  heading = false,
+  share,
   sectionKey,
   month,
   currency,
@@ -103,7 +112,7 @@ export default function BudgetEnvelopeRow({
     <tr
       className={`budget-envelope-row${isGhost ? ' budget-envelope-ghost' : ''}${
         grouped ? ' budget-envelope-grouped' : ''
-      }`}
+      }${heading ? ' budget-envelope-heading' : ''}`}
     >
       <td
         className="budget-envelope-name budget-envelope-drill"
@@ -177,6 +186,7 @@ export default function BudgetEnvelopeRow({
       >
         {formatAmount(envelope.free, currency)}
       </td>
+      <td className="num budget-col-share">{share}</td>
     </tr>
   );
 }

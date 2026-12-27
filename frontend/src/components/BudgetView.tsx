@@ -11,6 +11,7 @@ import { today } from '../utils/dateUtils';
 import PageHeader from './PageHeader';
 import BudgetSection from './budget/BudgetSection';
 import BudgetSummary from './budget/BudgetSummary';
+import { monthInflow } from '../utils/budgetGroups';
 
 /** Current month as "YYYY-MM" from the app's today(). */
 function currentMonth(): string {
@@ -116,6 +117,8 @@ export default function BudgetView() {
   }, [budgetNavRequestId, budgetNavConsumedId, budgetNavAction]);
 
   const currency = data?.operating_currency || operatingCurrency;
+  // What every share on the page is of — see `monthInflow`.
+  const inflow = data ? monthInflow(data.sections, includePending) : 0;
 
   return (
     <div className="reports-view">
@@ -185,6 +188,7 @@ export default function BudgetView() {
               month={month}
               currency={currency}
               includePending={includePending}
+              inflow={inflow}
               onSetAllocation={handleSetAllocation}
               savingAccount={savingAccount}
               accountOptions={accountOptions}

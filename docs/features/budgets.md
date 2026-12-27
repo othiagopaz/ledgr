@@ -267,18 +267,35 @@ budget" affordance; clicking promotes them to a real envelope. Rules:
   pool reflects reality before you budget (this relaxes the original "closure is
   pure directive arithmetic" invariant — it is now reality-inclusive).
 
-### Group headers — a plan one level deeper
+### Categories — headers, folding, shares
 
-A row reads by its last two levels (`Entertainment:Leisure`, `Loans:KA`). An
-account plan with a level more (`Expenses:Wants:Entertainment:Leisure`) would
-push that into three, so the level above becomes a **header**: every
-second-level account with an envelope four or more levels deep heads its
-envelopes — with its own allocated / realized / variance — and they drop it
-from their names. Accounts no deeper than three levels stay as they were,
-without a header, ahead of the headed groups. Under a header the default order
-is by name (ghosts last), which keeps a category together; a column sort sorts
-the rows and the groups alike. Presentation only — `utils/budgetGroups.ts`
-(`groupEnvelopes`, `envelopeLabel`), no change to the payload.
+Every **second-level account heads its envelopes** (`Expenses:Wants`,
+`Liabilities:Loans`), with its own allocated / realized / variance, and they
+drop it from their names: `Entertainment:Leisure` under `Wants`, `KA` under
+`Loans`. One rule for every depth of account plan — a header is the category,
+a row what is inside it. An account that is its own and only envelope
+(`Income:Interest`) gets no separate header — it would repeat it — so its row
+is drawn *as* one, bar and editable budget included: no name on the page
+stands without a header. Under a
+header the default order is by name (ghosts last), which keeps a sub-category
+together; a column sort sorts the rows and the categories alike.
+
+A click on a header **folds** its envelopes into it; folded, the header shows
+their count and their bar. The choice is store state (`budgetGroupsCollapsed`
++ per-category overrides), so it survives leaving the page, and Cmd+K has
+"Budget: Collapse All Categories" / "Expand All Categories".
+
+The quiet **%** in the last column is the Allocated figure's share of **everything that
+comes in during the month**, read the way the flow chart reads a period (§9):
+the income, plus whatever comes back out of an envelope (a negative
+allocation — a planned withdrawal, a loan to be drawn), plus cash if more goes
+out than that. It is read from the plan — an envelope's budget, or what an
+unbudgeted one consumed (the same effective allocation as the closure) — so in
+a month that closes at zero, expenses and allocations add up to 100%.
+
+Presentation only — `utils/budgetGroups.ts` (`groupEnvelopes`,
+`envelopeLabel`, `effectiveAllocation`, `monthInflow`), no change to the
+payload.
 
 ## 7. Writing directives — CRUD
 
@@ -488,8 +505,8 @@ grid), "Reset Open Accounts (Flow and Grid)".
 | `backend/routers/budget.py` | `GET`/`PUT`/`POST copy`. Builds the response: sections, effective-allocation pool, the cash bridge, ghost union, `ghost_count`, warnings. `GET /api/budget/series` lines the months up for the report and computes the unposted budget of open months (§9). |
 | `frontend/src/components/BudgetView.tsx` | Page: month stepper, summary, sections; owns month state + Cmd+K signal consumption. |
 | `frontend/src/components/budget/BudgetSummary.tsx` | The indirect-method bridge table. |
-| `frontend/src/components/budget/*` | `BudgetSection` (sort, group headers), `BudgetEnvelopeRow` (inline edit + ghost rendering), `EnvelopeBar`, `AddEnvelopeRow`. |
-| `frontend/src/utils/budgetGroups.ts` | Pure: which envelopes of a Budget-page section get a group header, and their names under it (§6). |
+| `frontend/src/components/budget/*` | `BudgetSection` (sort, categories that fold, shares), `BudgetEnvelopeRow` (inline edit + ghost rendering), `EnvelopeBar`, `AddEnvelopeRow`. |
+| `frontend/src/utils/budgetGroups.ts` | Pure: the categories of a Budget-page section and the names under them, and what a share on the page is of (§6). |
 | `frontend/src/components/reports/Budget{Report,Sankey,Grid}.tsx` | The budget block of Reports → Charts (§9). |
 | `frontend/src/utils/budgetSeries.ts` | Pure shaping for the report: the three bases and their layers, period totals, shares, chart rows, the account tree, the Sankey and its lit path, cell formats. |
 | `frontend/src/hooks/useBudgetOpen.ts` | Which accounts are open — shared by the Sankey and the grid. |
