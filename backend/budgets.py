@@ -287,3 +287,93 @@ def detect_overlap_warnings(accounts: list[str]) -> list[str]:
                     f"realized and pending amounts double-count in the overlap."
                 )
     return warnings
+
+
+# ------------------------------------------------------------------
+# Month-by-month series (Reports → Budget)
+# ------------------------------------------------------------------
+
+#: What each envelope carries per month in the series.
+#: ``value`` is what counted in the requested view (confirmed, plus planned in
+#: the combined view); ``planned`` is the planned share of it; ``allocated`` is
+#: Fava's directive amount.
+SERIES_MEASURES = ("value", "planned", "allocated")
+
+
+def envelope_group(account: str) -> str:
+    """The parent an envelope is reported under: its first two components.
+
+    ``Expenses:House:Rent`` → ``Expenses:House``.  An envelope that is already
+    that shallow is its own group.
+    """
+    return ":".join(account.split(":")[:2])
+
+
+def group_envelope_series(
+    month_rows: list[list[dict]],
+) -> dict[str, list[dict]]:
+    """Fold per-month envelope rows into per-group series, by section.
+
+    ``month_rows[i]`` holds month *i*'s envelopes, each a dict with ``section``,
+    ``account`` and one Decimal per ``SERIES_MEASURES``.  An envelope missing
+    from a month is zero there (these are flows, nothing carries over).
+
+    Returns ``{section: [group, …]}`` where a group has ``account``, ``label``,
+    one list per measure (index-aligned with the months) and ``children`` — the
+    envelopes beneath it, same shape.  A group that *is* its only envelope has
+    no children.  Groups and children are ordered by descending size.
+
+    Everything stays ``Decimal``; the router rounds once at the boundary.
+    """
+    n = len(month_rows)
+    by_section: dict[str, dict[str, dict[str, list[Decimal]]]] = {}
+    for i, rows in enumerate(month_rows):
+        for row in rows:
+            series = by_section.setdefault(row["section"], {}).setdefault(
+                row["account"], {m: [Decimal(0)] * n for m in SERIES_MEASURES}
+            )
+            for m in SERIES_MEASURES:
+                series[m][i] += row[m]
+
+    def size(item: dict) -> Decimal:
+        return abs(sum(item["value"], Decimal(0)))
+
+    out: dict[str, list[dict]] = {}
+    for section, accounts in by_section.items():
+        members: dict[str, dict[str, dict[str, list[Decimal]]]] = {}
+        for account, series in accounts.items():
+            members.setdefault(envelope_group(account), {})[account] = series
+
+        groups = []
+        for group, envelopes in members.items():
+            totals = {
+                m: [
+                    sum((series[m][i] for series in envelopes.values()), Decimal(0))
+                    for i in range(n)
+                ]
+                for m in SERIES_MEASURES
+            }
+            children = []
+            if set(envelopes) != {group}:
+                children = [
+                    {
+                        "account": account,
+                        # Relative to the group; the group's own envelope keeps
+                        # its leaf name.
+                        "label": account[len(group) + 1:] or account.split(":")[-1],
+                        **series,
+                    }
+                    for account, series in envelopes.items()
+                ]
+                children.sort(key=lambda c: (-size(c), c["account"]))
+            groups.append(
+                {
+                    "account": group,
+                    "label": group.split(":", 1)[-1],
+                    **totals,
+                    "children": children,
+                }
+            )
+        groups.sort(key=lambda g: (-size(g), g["account"]))
+        out[section] = groups
+    return out

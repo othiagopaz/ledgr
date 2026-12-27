@@ -1829,6 +1829,113 @@ button.acct-edit:hover {
 .report-chart-controls { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .report-chart-note { font-size: 12px; color: var(--text-secondary); margin: -4px 0 10px; line-height: 1.45; }
 .report-chart-note-below { margin: 8px 0 0; }
+/* ── Reports → Budget ─────────────────────────────────────────────────── */
+.budget-summary { margin: 0; flex-wrap: wrap; gap: 16px 40px; }
+.budget-legend {
+  display: flex; gap: 16px; margin-bottom: 8px;
+  font-size: 11px; color: var(--color-text-secondary);
+}
+.budget-legend span { display: flex; align-items: center; gap: 5px; }
+.budget-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.budget-legend i.tick { height: 2px; width: 14px; border-radius: 1px; background: var(--color-text-primary); }
+
+.budget-tooltip {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  min-width: 170px;
+}
+.budget-tooltip-title { font-weight: 600; color: var(--color-text-primary); margin-bottom: 4px; }
+.budget-tooltip-row {
+  display: flex; justify-content: space-between; gap: 16px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-sankey-label { font-size: 12px; fill: var(--color-text-primary); }
+.budget-sankey-label.hub {
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--color-bg-primary);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.budget-sankey-figure {
+  fill: var(--color-text-secondary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.budget-sankey-link { stroke-opacity: 0.2; transition: stroke-opacity 0.12s; }
+.budget-sankey-link:hover { stroke-opacity: 0.42; }
+
+.budget-grid-wrap { overflow-x: auto; }
+.budget-grid {
+  --budget-heat-color: var(--midnight-700);
+  --budget-heat-on: #fff;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+[data-theme="dark"] .budget-grid {
+  --budget-heat-color: var(--midnight-300);
+  --budget-heat-on: var(--midnight-900);
+}
+.budget-grid th,
+.budget-grid td { height: 24px; padding: 0 4px; text-align: center; white-space: nowrap; }
+.budget-grid thead th { font-weight: 500; color: var(--color-text-tertiary); }
+.budget-grid td { min-width: 44px; border-radius: 3px; color: var(--color-text-primary); }
+.budget-grid .budget-grid-name {
+  position: sticky; left: 0; z-index: 1;
+  min-width: 132px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+}
+.budget-grid .budget-grid-total {
+  text-align: right;
+  padding-left: 10px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.budget-grid-cell {
+  background: color-mix(in oklab, var(--budget-heat-color) calc(var(--heat, 0) * 100%), transparent);
+}
+.budget-grid-cell.strong { color: var(--budget-heat-on); }
+.budget-grid-cell.negative { color: var(--amount-negative); }
+/* Planned is a style, here too: a dashed edge on the cells that include it. */
+.budget-grid-cell.planned { outline: 1px dashed var(--color-text-tertiary); outline-offset: -1px; }
+.budget-grid-cell.report-table-drill:hover { text-decoration: none; filter: brightness(0.92); }
+.budget-grid-section th,
+.budget-grid-section td { font-weight: 600; padding-top: 10px; height: 34px; vertical-align: bottom; }
+.budget-grid-section .budget-grid-name {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+}
+.budget-grid-child .budget-grid-name { padding-left: 22px; color: var(--color-text-secondary); }
+.budget-grid-leaf { padding-left: 14px; }
+.budget-grid-toggle {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 0; border: none; background: none;
+  font: inherit; color: inherit; cursor: pointer;
+}
+.budget-grid-toggle:hover { color: var(--color-accent); }
+.budget-grid-toggle .chevron {
+  display: inline-block; width: 10px;
+  color: var(--color-text-tertiary);
+  transition: transform 0.12s;
+}
+.budget-grid-toggle .chevron.open { transform: rotate(90deg); }
+.budget-link-btn {
+  padding: 0; border: none; background: none;
+  font-size: 11px; color: var(--color-text-tertiary); cursor: pointer;
+}
+.budget-link-btn:hover { color: var(--color-accent); text-decoration: underline; }
+
 .report-loading,
 .report-empty {
   padding: 32px;

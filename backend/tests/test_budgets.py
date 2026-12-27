@@ -21,6 +21,8 @@ import ledger as ledger_mod
 from account_types import build_account_type_map, is_budgetable_allocation
 from budgets import (
     accounts_with_activity,
+    envelope_group,
+    group_envelope_series,
     budgeted_accounts,
     dedupe_ghost_subtrees,
     detect_overlap_warnings,
@@ -1230,3 +1232,134 @@ class TestPayableIsAnAllocationEnvelope:
         """That cash leaves and comes back — it is not an allocation."""
         tmap = {"Assets:Receivables:X": "receivable"}
         assert not is_budgetable_allocation("Assets:Receivables:X", tmap)
+
+
+# ==================================================================
+# Month-by-month series (Reports → Budget)
+# ==================================================================
+
+
+def _row(section: str, account: str, value: str, planned: str = "0", allocated: str = "0") -> dict:
+    return {
+        "section": section,
+        "account": account,
+        "value": Decimal(value),
+        "planned": Decimal(planned),
+        "allocated": Decimal(allocated),
+    }
+
+
+class TestGroupEnvelopeSeries:
+    def test_group_is_the_first_two_components(self) -> None:
+        assert envelope_group("Expenses:House:Rent") == "Expenses:House"
+        assert envelope_group("Expenses:House:Rent:Extra") == "Expenses:House"
+        assert envelope_group("Income:Interest") == "Income:Interest"
+
+    def test_children_roll_up_into_their_group_per_month(self) -> None:
+        grouped = group_envelope_series([
+            [_row("expenses", "Expenses:House:Rent", "3000", allocated="3000"),
+             _row("expenses", "Expenses:House:Power", "200", planned="50")],
+            [_row("expenses", "Expenses:House:Rent", "3100")],
+        ])
+        (house,) = grouped["expenses"]
+        assert house["account"] == "Expenses:House"
+        assert house["label"] == "House"
+        assert house["value"] == [Decimal("3200"), Decimal("3100")]
+        assert house["planned"] == [Decimal("50"), Decimal("0")]
+        assert house["allocated"] == [Decimal("3000"), Decimal("0")]
+        # Largest first; a month an envelope is missing from is zero.
+        assert [c["label"] for c in house["children"]] == ["Rent", "Power"]
+        assert house["children"][1]["value"] == [Decimal("200"), Decimal("0")]
+
+    def test_a_group_that_is_its_only_envelope_has_no_children(self) -> None:
+        grouped = group_envelope_series([[_row("income", "Income:Interest", "5")]])
+        assert grouped["income"][0]["children"] == []
+
+    def test_the_groups_own_envelope_sits_beside_its_children(self) -> None:
+        grouped = group_envelope_series([
+            [_row("expenses", "Expenses:Food", "150"),
+             _row("expenses", "Expenses:Food:Restaurant", "300")],
+        ])
+        (food,) = grouped["expenses"]
+        assert food["value"] == [Decimal("450")]
+        assert [c["label"] for c in food["children"]] == ["Restaurant", "Food"]
+
+    def test_groups_are_ordered_by_size_and_net_of_withdrawals(self) -> None:
+        grouped = group_envelope_series([
+            [_row("allocations", "Assets:Investments:A", "1000"),
+             _row("allocations", "Assets:Investments:B", "-1500"),
+             _row("allocations", "Liabilities:Loans:X", "200")],
+        ])
+        assert [g["label"] for g in grouped["allocations"]] == ["Investments", "Loans"]
+        assert grouped["allocations"][0]["value"] == [Decimal("-500")]
+
+
+class TestBudgetSeriesEndpoint:
+    def _series(self, client: TestClient, query: str) -> dict:
+        r = client.get(f"/api/budget/series?{query}")
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def test_each_month_is_the_budget_page_for_that_month(
+        self, budget_client: TestClient
+    ) -> None:
+        body = self._series(budget_client, "from_date=2024-01-01&to_date=2024-03-01")
+        assert body["months"] == ["2024-01", "2024-02"]
+        assert body["capped"] is False and body["filtered"] is False
+        for i, month in enumerate(body["months"]):
+            page = budget_client.get(f"/api/budget?month={month}").json()
+            for section in page["sections"]:
+                total = body["totals"][i][section["key"]]
+                assert total["value"] == section["subtotal"]["realized"]
+                assert total["allocated"] == section["subtotal"]["allocated"]
+            assert body["totals"][i]["net_cash_flow"] == page["bridge"]["net_cash_flow"]["realized"]
+            assert body["totals"][i]["cash_timing"] == page["bridge"]["other_non_cash"]["realized"]
+
+    def test_groups_reconcile_with_the_section_total(
+        self, budget_client: TestClient
+    ) -> None:
+        body = self._series(budget_client, "from_date=2024-01-01&to_date=2024-02-01")
+        for section in body["sections"]:
+            total = sum(g["value"][0] for g in section["groups"])
+            assert total == pytest.approx(body["totals"][0][section["key"]]["value"])
+            for group in section["groups"]:
+                if group["children"]:
+                    assert sum(c["value"][0] for c in group["children"]) == pytest.approx(
+                        group["value"][0]
+                    )
+
+    def test_planned_is_folded_in_combined_and_absent_in_actual(
+        self, budget_client: TestClient
+    ) -> None:
+        window = "from_date=2024-01-01&to_date=2024-02-01"
+        combined = self._series(budget_client, window)["totals"][0]["expenses"]
+        actual = self._series(budget_client, window + "&view_mode=actual")["totals"][0]["expenses"]
+        # The 100.00 planned lunch counts, and is flagged, only in combined.
+        assert combined["planned"] == 100.0
+        assert actual["planned"] == 0.0
+        assert combined["value"] == actual["value"] + 100.0
+
+    def test_period_ends_are_exclusive_and_partial_months_count_whole(
+        self, budget_client: TestClient
+    ) -> None:
+        body = self._series(budget_client, "from_date=2024-01-15&to_date=2024-02-01")
+        assert body["months"] == ["2024-01"]
+
+    def test_no_period_spans_the_ledger(self, budget_client: TestClient) -> None:
+        body = self._series(budget_client, "")
+        assert body["months"][0] == "2024-01"
+        assert len(body["months"]) == len(set(body["months"])) >= 2
+
+    def test_a_filter_narrows_the_transactions_and_says_so(
+        self, budget_client: TestClient
+    ) -> None:
+        window = "from_date=2024-01-01&to_date=2024-02-01"
+        whole = self._series(budget_client, window)["totals"][0]
+        rent = self._series(budget_client, window + "&account=Expenses:Rent")
+        assert rent["filtered"] is True
+        assert rent["totals"][0]["expenses"]["value"] == 3000.0
+        assert rent["totals"][0]["expenses"]["value"] < whole["expenses"]["value"]
+        assert rent["totals"][0]["income"]["value"] == 0.0
+
+    def test_bad_date_is_rejected(self, budget_client: TestClient) -> None:
+        assert budget_client.get("/api/budget/series?from_date=nope").status_code == 400

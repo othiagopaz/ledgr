@@ -454,6 +454,63 @@ export interface BudgetResponse {
   warnings: string[];
 }
 
+// Budget, month by month (Reports → Budget). Lists are index-aligned with
+// `months`.
+
+export interface BudgetSeriesMeasures {
+  /** What counted in the requested view: confirmed, plus planned in combined. */
+  value: number[];
+  /** The planned share of `value` (all zeros in the actual view). */
+  planned: number[];
+  /** Fava's budget directive amount. */
+  allocated: number[];
+}
+
+export interface BudgetSeriesEnvelope extends BudgetSeriesMeasures {
+  account: string;
+  label: string;
+}
+
+/** A parent account (first two components) and the envelopes beneath it. */
+export interface BudgetSeriesGroup extends BudgetSeriesEnvelope {
+  /** Empty when the group is its own, only envelope. */
+  children: BudgetSeriesEnvelope[];
+}
+
+export type BudgetSectionKey = 'income' | 'expenses' | 'allocations';
+
+export interface BudgetSeriesSection {
+  key: BudgetSectionKey;
+  label: string;
+  groups: BudgetSeriesGroup[];
+}
+
+export interface BudgetSeriesCell {
+  value: number;
+  planned: number;
+  allocated: number;
+}
+
+export interface BudgetSeriesTotal {
+  month: string;
+  income: BudgetSeriesCell;
+  expenses: BudgetSeriesCell;
+  allocations: BudgetSeriesCell;
+  cash_timing: number;
+  net_cash_flow: number;
+}
+
+export interface BudgetSeriesResponse {
+  operating_currency: string;
+  months: string[];
+  totals: BudgetSeriesTotal[];
+  sections: BudgetSeriesSection[];
+  /** True when the period held more months than one response computes. */
+  capped: boolean;
+  /** True under an account / tag / payee filter: totals no longer close. */
+  filtered: boolean;
+}
+
 // Series types
 
 export interface PostingSpec {

@@ -30,11 +30,13 @@ from account_types import (
     is_budgetable_allocation,
 )
 from budgets import (
+    SERIES_MEASURES,
     accounts_with_activity,
     budgetable_section,
     budgeted_accounts,
     detect_overlap_warnings,
     dedupe_ghost_subtrees,
+    group_envelope_series,
     list_budget_directives,
     overlaps_budgeted,
     sum_account_postings,
@@ -94,11 +96,33 @@ def _build_budget_response(
     Shared by ``GET``, ``PUT``, and ``POST /copy`` so a mutation returns the
     refreshed view in one round trip.
     """
+    return _build_budget_month(ledger, month, view_mode)[0]
+
+
+def _build_budget_month(
+    ledger: FavaLedger,
+    month: str,
+    view_mode: str,
+    *,
+    type_map: dict[str, str] | None = None,
+    filters: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """One month of the budget: the API response, and its raw Decimals.
+
+    The second value is what the month-by-month series aggregates — the same
+    numbers the response carries, before rounding, so a series never re-sums
+    rounded floats and always agrees with the Budget page for that month.
+
+    ``type_map`` lets a caller building many months scan the ledger once.
+    ``filters`` (``account`` / ``tags`` / ``payee``) narrow the transactions
+    that count; the Budget page itself never passes any.
+    """
     oc = ledger.options["operating_currency"][0]
     month_start, month_end = _month_bounds(month)
     today = dt.date.today()
 
-    type_map = build_account_type_map(ledger.all_entries)
+    if type_map is None:
+        type_map = build_account_type_map(ledger.all_entries)
 
     directives = list_budget_directives(
         ledger.all_entries, month_start, month_end
@@ -108,7 +132,8 @@ def _build_budget_response(
 
     # One clamped accrual window; the flag split happens in sum_account_postings.
     entries = get_filtered_entries(
-        ledger, "combined", from_date=month_start, to_date=month_end
+        ledger, "combined", from_date=month_start, to_date=month_end,
+        **(filters or {}),
     )
 
     # Ghost rows: accounts with activity (per the P toggle) that aren't budgeted
@@ -142,6 +167,7 @@ def _build_budget_response(
 
     ghost_count = 0
     rendered_budgeted: list[str] = []
+    raw_rows: list[dict[str, Any]] = []
     for account in accounts:
         section = budgetable_section(account, type_map)
         if section is None:
@@ -226,6 +252,18 @@ def _build_budget_response(
         raw["realized"] += disp_realized
         raw["pending"] += disp_pending
         raw["free"] += free
+
+        raw_rows.append(
+            {
+                "section": section,
+                "account": account,
+                "value": disp_realized,
+                # The planned share of what is displayed as realized: all of
+                # pending in the combined view, nothing in actual.
+                "planned": pending if view_mode != "actual" else Decimal(0),
+                "allocated": allocated,
+            }
+        )
 
         sections[section].append(
             {
@@ -333,6 +371,13 @@ def _build_budget_response(
         "net_cash_flow": _line(net_cash_flow),
     }
 
+    raw_month = {
+        "rows": raw_rows,
+        "subtotals": raw_subtotals,
+        "cash_timing": other["realized"],
+        "net_cash_flow": net_cash_flow["realized"],
+    }
+
     return {
         "month": month,
         "operating_currency": oc,
@@ -348,6 +393,117 @@ def _build_budget_response(
         "bridge": bridge,
         "ghost_count": ghost_count,
         "warnings": detect_overlap_warnings(rendered_budgeted),
+    }, raw_month
+
+
+# ------------------------------------------------------------------
+# Month-by-month series (Reports → Budget)
+# ------------------------------------------------------------------
+
+#: A request with no period spans the whole ledger; this bounds how many
+#: months one response computes (the most recent ones are kept).
+_MAX_SERIES_MONTHS = 120
+
+
+def _series_months(
+    ledger: FavaLedger,
+    from_date: dt.date | None,
+    to_date: dt.date | None,
+    view_mode: str,
+) -> tuple[list[str], bool]:
+    """Months covered by ``[from_date, to_date)``, and whether they were capped.
+
+    A missing bound falls back to the ledger's first / last transaction that
+    counts in ``view_mode``, so "all time" does not trail off into empty months.
+    """
+    if from_date is None or to_date is None:
+        dates = [
+            e.date
+            for e in ledger.all_entries
+            if isinstance(e, data.Transaction)
+            and (e.flag == "*" or (view_mode != "actual" and e.flag == "!"))
+        ]
+        if not dates:
+            return [], False
+        first = from_date or min(dates)
+        last = (to_date - dt.timedelta(days=1)) if to_date else max(dates)
+    else:
+        first, last = from_date, to_date - dt.timedelta(days=1)
+
+    months: list[str] = []
+    year, mon = first.year, first.month
+    while (year, mon) <= (last.year, last.month):
+        months.append(f"{year:04d}-{mon:02d}")
+        year, mon = (year + 1, 1) if mon == 12 else (year, mon + 1)
+
+    capped = len(months) > _MAX_SERIES_MONTHS
+    return months[-_MAX_SERIES_MONTHS:], capped
+
+
+def _build_budget_series(
+    ledger: FavaLedger,
+    months: list[str],
+    view_mode: str,
+    filters: dict[str, Any],
+) -> dict[str, Any]:
+    """The budget, month by month: section totals and per-group envelope series.
+
+    Every month is built by the same function the Budget page uses, so a column
+    here is that page's month — this only lines the months up and groups the
+    envelopes under their parents.
+    """
+    type_map = build_account_type_map(ledger.all_entries)
+    raw_months = [
+        _build_budget_month(
+            ledger, month, view_mode, type_map=type_map, filters=filters
+        )[1]
+        for month in months
+    ]
+
+    def num(values: list[Decimal]) -> list[float]:
+        return [decimal_to_report_number(v) for v in values]
+
+    def series(item: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "account": item["account"],
+            "label": item["label"],
+            **{m: num(item[m]) for m in SERIES_MEASURES},
+        }
+
+    grouped = group_envelope_series([raw["rows"] for raw in raw_months])
+    sections = [
+        {
+            "key": key,
+            "label": _SECTION_LABELS[key],
+            "groups": [
+                {**series(g), "children": [series(c) for c in g["children"]]}
+                for g in grouped.get(key, [])
+            ],
+        }
+        for key in _SECTION_ORDER
+    ]
+
+    totals = []
+    for month, raw in zip(months, raw_months):
+        planned = {key: Decimal(0) for key in _SECTION_ORDER}
+        for row in raw["rows"]:
+            planned[row["section"]] += row["planned"]
+        line: dict[str, Any] = {"month": month}
+        for key in _SECTION_ORDER:
+            line[key] = {
+                "value": decimal_to_report_number(raw["subtotals"][key]["realized"]),
+                "planned": decimal_to_report_number(planned[key]),
+                "allocated": decimal_to_report_number(raw["subtotals"][key]["allocated"]),
+            }
+        line["cash_timing"] = decimal_to_report_number(raw["cash_timing"])
+        line["net_cash_flow"] = decimal_to_report_number(raw["net_cash_flow"])
+        totals.append(line)
+
+    return {
+        "operating_currency": ledger.options["operating_currency"][0],
+        "months": months,
+        "totals": totals,
+        "sections": sections,
     }
 
 
@@ -441,6 +597,41 @@ def get_budget(
 ) -> dict[str, Any]:
     """Budget pool, sections, and ZBB closure for a month."""
     return _build_budget_response(ledger, month, view_mode)
+
+
+@router.get("/api/budget/series")
+def get_budget_series(
+    account: str | None = Query(None),
+    from_date: str | None = Query(None),
+    to_date: str | None = Query(None),
+    tags: list[str] = Query([]),
+    payee: str | None = Query(None),
+    view_mode: str = Query("combined", pattern="^(actual|planned|combined)$"),
+    ledger: FavaLedger = Depends(get_ledger),
+) -> dict[str, Any]:
+    """The budget month by month over a period (Reports → Budget).
+
+    ``from_date`` / ``to_date`` pick the months (``to_date`` exclusive, as in
+    every report).  ``account`` / ``tags`` / ``payee`` narrow the transactions
+    that count, like the other reports — under them income no longer equals
+    expenses + allocations, which ``filtered`` tells the client.
+    """
+    try:
+        start = dt.date.fromisoformat(from_date) if from_date else None
+        end = dt.date.fromisoformat(to_date) if to_date else None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    filters = {
+        key: value
+        for key, value in (("account", account), ("tags", tags or None), ("payee", payee))
+        if value
+    }
+    months, capped = _series_months(ledger, start, end, view_mode)
+    response = _build_budget_series(ledger, months, view_mode, filters)
+    response["capped"] = capped
+    response["filtered"] = bool(filters)
+    return response
 
 
 class SetBudgetIn(BaseModel):

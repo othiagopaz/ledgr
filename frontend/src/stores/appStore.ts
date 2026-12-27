@@ -145,6 +145,17 @@ interface AppState {
   balanceChartAccounts: string[];
   setBalanceChartAccounts: (accounts: string[]) => void;
 
+  // Reports → Budget. Store state (not component state) so the choices
+  // survive leaving the tab and Cmd+K can drive them.
+  /** Show each figure as its share of the spending instead of an amount. */
+  budgetReportShare: boolean;
+  setBudgetReportShare: (share: boolean) => void;
+  /** Whether parent rows show their sub-accounts, unless overridden per row. */
+  budgetReportExpandAll: boolean;
+  budgetReportExpanded: Record<string, boolean>;
+  setBudgetReportExpandAll: (expanded: boolean) => void;
+  toggleBudgetReportGroup: (account: string) => void;
+
   // Config
   operatingCurrency: string;
   setOperatingCurrency: (currency: string) => void;
@@ -354,6 +365,21 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   balanceChartAccounts: [],
   setBalanceChartAccounts: (accounts) => set({ balanceChartAccounts: accounts }),
+
+  budgetReportShare: false,
+  setBudgetReportShare: (share) => set({ budgetReportShare: share }),
+  budgetReportExpandAll: false,
+  budgetReportExpanded: {},
+  // Expand / collapse all resets the per-row choices: it means "all".
+  setBudgetReportExpandAll: (expanded) =>
+    set({ budgetReportExpandAll: expanded, budgetReportExpanded: {} }),
+  toggleBudgetReportGroup: (account) =>
+    set((s) => ({
+      budgetReportExpanded: {
+        ...s.budgetReportExpanded,
+        [account]: !(s.budgetReportExpanded[account] ?? s.budgetReportExpandAll),
+      },
+    })),
 
   // Config
   operatingCurrency: 'USD',

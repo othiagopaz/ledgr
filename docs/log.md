@@ -9,6 +9,12 @@ Append-only record of wiki changes, ingests, and lint passes. Most recent first.
 
 ---
 
+## 2026-12-27 — Reports → Budget: the budget month by month
+
+- New `Budget` tab in Reports: summary, "Where the income went" (monthly columns with the income as a tick), a Sankey of the period, and an envelope grid with expenses and allocations, a % of spending switch and parents that open into sub-accounts. Backed by `GET /api/budget/series`, which reuses the Budget page's month builder. Unlike the Budget page, the tab follows the global filters. See [`features/budgets.md`](features/budgets.md) §9.
+
+---
+
 ## 2026-12-27 — Charts: planned is a style, not a series; Net Worth as columns
 
 - Income vs Expenses and Net Worth no longer give planned its own legend/tooltip entries: each measure is one mark that includes planned, the planned share drawn lighter and dashed; the global toggle is the way to see actual only. Net Worth now carries planned into Assets and Liabilities too. Fixed along the way: planned amounts dropped out of Net Worth in months that had no planned entry of their own.

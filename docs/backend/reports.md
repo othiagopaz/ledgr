@@ -162,6 +162,12 @@ readable beside a dominant one without competing with the total. The picker
 that builds the selection is described in
 [`../frontend/guidelines.md`](../frontend/guidelines.md#account-balance-chart--picking-several-accounts).
 
+## Budget series
+
+`GET /api/budget/series` — the budget month by month — lives in the budget
+router, not here: it is the Budget page's own month builder, lined up over a
+period. See [`../features/budgets.md`](../features/budgets.md) §9.
+
 ## BQL queries
 
 ```python

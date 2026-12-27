@@ -74,6 +74,7 @@ export default function BudgetView() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budget', month] });
+      queryClient.invalidateQueries({ queryKey: ['budget-series'] });
     },
     onError: (e: Error) => setActionError(e.message),
     onSettled: () => setSavingAccount(null),
@@ -85,6 +86,7 @@ export default function BudgetView() {
     onMutate: () => setActionError(null),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budget', month] });
+      queryClient.invalidateQueries({ queryKey: ['budget-series'] });
     },
     onError: (e: Error) => setActionError(e.message),
   });

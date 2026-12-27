@@ -27,6 +27,7 @@ import type {
   SeriesReviseResponse,
   SeriesCancelResponse,
   BudgetResponse,
+  BudgetSeriesResponse,
   CommoditiesResponse,
   CommodityInput,
   CommodityMutationResponse,
@@ -441,6 +442,18 @@ export async function fetchBudget(
   const params = new URLSearchParams({ month });
   if (viewMode !== "combined") params.set("view_mode", viewMode);
   return get(`/api/budget?${params}`);
+}
+
+/** The budget month by month over the global period (Reports → Budget). */
+export async function fetchBudgetSeries(
+  viewMode: ViewMode = "combined",
+  filters?: GlobalFilters,
+): Promise<BudgetSeriesResponse> {
+  const params = new URLSearchParams();
+  if (viewMode !== "combined") params.set("view_mode", viewMode);
+  appendFilters(params, filters);
+  const qs = params.toString();
+  return get(`/api/budget/series${qs ? "?" + qs : ""}`);
 }
 
 export async function setBudgetAllocation(

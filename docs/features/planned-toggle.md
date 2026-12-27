@@ -59,6 +59,7 @@ Every `useQuery` includes `viewMode` in its `queryKey`, so toggling automaticall
 |-----------------------|--------------|---------------------------------------------------------------------------------|
 | Income vs Expenses    | Solid bars   | One bar per measure = actual + planned; the planned part stacked on top, lighter and dashed. Income above zero, expenses below. |
 | Net Worth             | Solid columns + lines | Net Worth column = actual + planned (planned part lighter and dashed); Assets and Liabilities lines go dashed from the first period carrying anything planned |
+| Reports → Budget      | Solid columns, plain cells | Columns = actual + planned, the planned part lighter and dashed; grid cells that include planned get a dashed edge |
 | Dashboard cards       | Main value   | Combined total as main value, "X planned" subtitle                              |
 
 When `viewMode === 'combined'`, chart components send `view_mode=comparative` to the API to receive separate `series` and `planned_series` arrays. Non-chart components send `view_mode=combined`.

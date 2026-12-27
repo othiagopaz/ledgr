@@ -1,6 +1,6 @@
 ---
 type: feature
-last_updated: 2026-06-15
+last_updated: 2026-12-27
 ---
 
 # Budgets — zero-based envelopes + indirect-method cash bridge
@@ -313,18 +313,76 @@ re-parses. See [`../backend/modules.md`](../backend/modules.md).
   exactly once even when the command opens the tab on a fresh mount, and a stale
   signal never replays on tab switch.
 
-## 9. Code map
+## 9. Reports → Budget — the budget month by month
+
+The Budget page shows **one month**; the `Budget` tab of Reports shows a
+**period**, month by month. It adds no budget logic: `GET /api/budget/series`
+builds every month with the same function the page uses
+(`_build_budget_month`) and only lines the months up, so a column of the report
+*is* the Budget page for that month (asserted by a test).
+
+**Payload.** `months`, `totals` (per month: `income` / `expenses` /
+`allocations`, each `{value, planned, allocated}`, plus `cash_timing` and
+`net_cash_flow`) and `sections`, whose envelopes are grouped under their
+**parent account — the first two components** (`Expenses:House:Rent` →
+`Expenses:House`) with the envelopes as `children`. `value` is what counted in
+the requested view (confirmed, plus planned in combined); `planned` is the
+planned share of it. Grouping is `budgets.group_envelope_series` — pure,
+`Decimal` until the boundary.
+
+**What the tab draws** (`components/reports/BudgetReport.tsx`):
+
+| Block | What it answers |
+|---|---|
+| Summary | Income, and Expenses / Allocations as a share of it; how many months closed at zero. |
+| Where the income went | One column per month: Expenses + Allocations stacked, the income as a **tick** across the column. A column that reaches its tick spent the whole income; an allocation below zero is money taken back out. |
+| Flow over the period | A Sankey: sources → Available → Expenses / Allocations → their groups. |
+| Envelopes by month | A grid, parents in rows and months in columns, tinted by size (one scale per section, square-root, so one huge figure does not blank the rest). A parent opens into its sub-accounts; a figure drills into its transactions. |
+
+**The Sankey has no negative flows, and needs none.** An allocation group that
+is net negative over the period *gave money back* (a withdrawal, a loan drawn),
+so it is a **source** on the left, beside the income (`From Investments`),
+drawn dashed. Whatever the two sides differ by is cash: `From cash` if more
+went out than came in, `Kept in cash` if less. Past ten groups a section folds
+its smallest into `Other`. See `utils/budgetSeries.ts` → `buildBudgetSankey`.
+
+**Amounts or % of spending.** One switch re-reads the grid and the Sankey as
+shares. A month's shares are measured against **expenses + allocations** —
+everything that left the pool. In a month that closed at zero that is the
+income; unlike the income it still means something under a filter. The Sankey
+measures against everything that came in.
+
+**Filters — unlike the Budget page, this tab is a report and follows them:**
+
+| Filter | Effect |
+|---|---|
+| Period | Picks the months. No period = the whole ledger, capped at the most recent 120 months (`capped`). |
+| `P` (Actual / Actual + Planned) | As everywhere: combined folds planned in, and marks it by *style* — lighter, dashed columns and dashed cell edges — never as a series of its own. |
+| Account / Tag / Payee | Narrow the **transactions** that count, as in every other report. Under them income no longer equals expenses + allocations; the payload says `filtered` and the tab shows a note and hides the "months closed" figure. |
+| Conversion lens | Ignored — the budget is operating-currency only (§2). |
+
+The Budget page itself still ignores the FilterBar (§8).
+
+**State and Cmd+K.** The amounts/% switch and the expanded rows are store state
+(`budgetReportShare`, `budgetReportExpandAll` + per-row overrides in
+`appStore`), so they survive leaving the tab and the palette can drive them:
+"View Budget Report (Month by Month)", "Budget Report: Show % of Spending" /
+"Show Amounts", "Budget Report: Expand / Collapse All Sub-accounts".
+
+## 10. Code map
 
 | File | Role |
 |---|---|
 | `backend/budgets.py` | Pure aggregation: `list_budget_directives`, `budgeted_accounts`, `sum_account_postings` (flag split, descendant roll-up, optional cash-leg filter), `sum_cash_delta`, `accounts_with_activity`, `overlaps_budgeted`, `dedupe_ghost_subtrees`, `section_for_account`/`budgetable_section`, `detect_overlap_warnings`. No `FavaLedger` access. |
 | `backend/account_types.py` | `BUDGETABLE_ALLOCATION_TYPES`, `is_budgetable_allocation` (descendant-aware). |
-| `backend/routers/budget.py` | `GET`/`PUT`/`POST copy`. Builds the response: sections, effective-allocation pool, the cash bridge, ghost union, `ghost_count`, warnings. |
+| `backend/routers/budget.py` | `GET`/`PUT`/`POST copy`. Builds the response: sections, effective-allocation pool, the cash bridge, ghost union, `ghost_count`, warnings. `GET /api/budget/series` lines the months up for the report (§9). |
 | `frontend/src/components/BudgetView.tsx` | Page: month stepper, summary, sections; owns month state + Cmd+K signal consumption. |
 | `frontend/src/components/budget/BudgetSummary.tsx` | The indirect-method bridge table. |
 | `frontend/src/components/budget/*` | `BudgetSection`, `BudgetEnvelopeRow` (inline edit + ghost rendering), `EnvelopeBar`, `AddEnvelopeRow`. |
+| `frontend/src/components/reports/Budget{Report,Sankey,Grid}.tsx` | Reports → Budget (§9). |
+| `frontend/src/utils/budgetSeries.ts` | Pure shaping for the report: period totals, shares, chart rows, the Sankey, cell formats. |
 
-## 10. Invariants
+## 11. Invariants
 
 1. The 3-statement engine is byte-identical if the budget feature is deleted.
 2. `custom "budget"` is verbatim Fava syntax — no `ledgr-budget` namespace.
@@ -342,7 +400,7 @@ re-parses. See [`../backend/modules.md`](../backend/modules.md).
 11. Every budget action is in Cmd+K. See
     [`../frontend/command-palette.md`](../frontend/command-palette.md).
 
-## 11. Tests
+## 12. Tests
 
 `backend/tests/test_budgets.py` + `tests/fixtures/budget.beancount` cover: the
 three buckets and flag split, descendant roll-up, `S`-entry exclusion, income
@@ -353,7 +411,7 @@ copy-overwrite (incl. duplicate cleanup and excluded-type skipping), the cash
 bridge components, and the **tie-to-cashflow** guarantee. Acceptance: `pytest`
 green; deleting the feature leaves the 3-statement files byte-identical.
 
-## 12. Deferred (vNext)
+## 13. Deferred (vNext)
 
 Multi-month forecast · cash-on-hand pool (YNAB model, reintroduces credit-card
 float) · rollover envelopes · non-monthly periods (weekly/quarterly/yearly —

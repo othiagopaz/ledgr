@@ -19,7 +19,8 @@ export type ReportsSubTab =
   | 'income-statement'
   | 'cash-flow'
   | 'balance-sheet'
-  | 'holdings';
+  | 'holdings'
+  | 'budget';
 
 export type AccountsSubTab = 'accounts' | 'commodities';
 

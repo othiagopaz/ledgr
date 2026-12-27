@@ -5,6 +5,7 @@ import IncomeStatement from "./IncomeStatement";
 import BalanceSheet from "./BalanceSheet";
 import CashFlowStatement from "./CashFlowStatement";
 import HoldingsTable from "./HoldingsTable";
+import BudgetReport from "./BudgetReport";
 import PageHeader from "../PageHeader";
 import { useCommoditiesUi, type ReportsSubTab } from "../../stores/commoditiesUiStore";
 
@@ -16,6 +17,7 @@ const REPORT_TABS = [
   { key: "cash-flow", label: "Cash Flow" },
   { key: "balance-sheet", label: "Balance Sheet" },
   { key: "holdings", label: "Holdings" },
+  { key: "budget", label: "Budget" },
 ] as const satisfies readonly { key: ReportTab; label: string }[];
 
 export default function ReportsView() {
@@ -74,6 +76,7 @@ export default function ReportsView() {
             <HoldingsTable />
           </div>
         )}
+        {activeTab === "budget" && <BudgetReport />}
       </div>
     </div>
   );

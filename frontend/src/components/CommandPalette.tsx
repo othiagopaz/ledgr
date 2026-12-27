@@ -334,6 +334,37 @@ export default function CommandPalette() {
       setCommandPaletteOpen(false);
     },
   });
+  // Reports → Budget, and its two display choices (store state, so they
+  // apply whether or not the tab is mounted yet).
+  const budgetReport = (id: string, label: string, apply?: () => void) =>
+    items.push({
+      id,
+      label,
+      group: id.startsWith("view:") ? "Views" : "Actions",
+      action: () => {
+        apply?.();
+        openTab({ id: "reports", type: "report", label: "Reports" });
+        useCommoditiesUi.getState().setReportsTab("budget");
+        setCommandPaletteOpen(false);
+      },
+    });
+  budgetReport("view:budget-report", "View Budget Report (Month by Month)");
+  if (useAppStore.getState().budgetReportShare) {
+    budgetReport("budget-report:amounts", "Budget Report: Show Amounts", () =>
+      useAppStore.getState().setBudgetReportShare(false),
+    );
+  } else {
+    budgetReport("budget-report:share", "Budget Report: Show % of Spending", () =>
+      useAppStore.getState().setBudgetReportShare(true),
+    );
+  }
+  budgetReport("budget-report:expand", "Budget Report: Expand All Sub-accounts", () =>
+    useAppStore.getState().setBudgetReportExpandAll(true),
+  );
+  budgetReport("budget-report:collapse", "Budget Report: Collapse All Sub-accounts", () =>
+    useAppStore.getState().setBudgetReportExpandAll(false),
+  );
+
   items.push({
     id: "view:commodities",
     label: "View Commodities",
