@@ -32,7 +32,7 @@ When adding a new entry, place it in the correct group and use consistent labels
 - Lens actions: `"Value: <Lens>"` — `Units` / `At cost` / `At market` switch the global conversion lens (a lens, not a filter: it never counts as an active filter and "Clear All Filters" leaves it alone)
 - Contextual account actions appear only while a register tab is focused and carry its name: `"Rename Account — <account>"`, `"Deactivate Account — <account>"`, `"Chart Balance — <account> + children"` (opens Reports → Charts with that account and its children selected in the Account Balance chart)
 - `"Clear Chart Accounts (Account Balance)"` empties the Account Balance chart's selection; listed only while something is selected
-- Reports → Budget: `"View Budget Report (Month by Month)"`, `"Budget Report: Show % of Spending"` / `"Budget Report: Show Amounts"` (whichever is not current), `"Budget Report: Expand All Sub-accounts"` / `"…Collapse All Sub-accounts"` — each opens the tab and applies its choice
+- Reports → Charts, the budget block: `"View Budget Charts (Month by Month)"`, `"Budget Charts: Show Posted / Forecast / Budget"` (the two that are not current), `"Budget Charts: Show % of Spending"` / `"…Show Amounts"` (whichever is not current), `"Budget Charts: Expand All Sub-accounts"` / `"…Collapse All Sub-accounts"` — each opens the tab and applies its choice
 - Commodity actions: `"New — Commodity (buy / sell / exchange)"` pre-discloses the Composer's Commodity wing; `"New Commodity"` declares a symbol; `"Update Price"` adds a `price` directive
 
 ## Keyboard access

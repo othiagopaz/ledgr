@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Transaction, ViewMode, AccountNode, SeriesSummary, PeriodPreset, FilterState, ComposerScope, ComposerOpts, Conversion } from '../types';
+import type { Transaction, ViewMode, AccountNode, SeriesSummary, PeriodPreset, FilterState, ComposerScope, ComposerOpts, Conversion, BudgetBasis } from '../types';
 import type { DrillTarget } from '../components/TransactionDrawer';
 
 interface Tab {
@@ -145,11 +145,14 @@ interface AppState {
   balanceChartAccounts: string[];
   setBalanceChartAccounts: (accounts: string[]) => void;
 
-  // Reports → Budget. Store state (not component state) so the choices
+  // Reports → Charts, the budget block. Store state (not component state) so the choices
   // survive leaving the tab and Cmd+K can drive them.
   /** Show each figure as its share of the spending instead of an amount. */
   budgetReportShare: boolean;
   setBudgetReportShare: (share: boolean) => void;
+  /** Posted, forecast (posted + budget still unposted) or the budget alone. */
+  budgetReportBasis: BudgetBasis;
+  setBudgetReportBasis: (basis: BudgetBasis) => void;
   /** Whether parent rows show their sub-accounts, unless overridden per row. */
   budgetReportExpandAll: boolean;
   budgetReportExpanded: Record<string, boolean>;
@@ -368,6 +371,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   budgetReportShare: false,
   setBudgetReportShare: (share) => set({ budgetReportShare: share }),
+  budgetReportBasis: 'forecast',
+  setBudgetReportBasis: (basis) => set({ budgetReportBasis: basis }),
   budgetReportExpandAll: false,
   budgetReportExpanded: {},
   // Expand / collapse all resets the per-row choices: it means "all".

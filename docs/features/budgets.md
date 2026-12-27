@@ -313,31 +313,77 @@ re-parses. See [`../backend/modules.md`](../backend/modules.md).
   exactly once even when the command opens the tab on a fresh mount, and a stale
   signal never replays on tab switch.
 
-## 9. Reports → Budget — the budget month by month
+## 9. Reports → Charts — the budget month by month
 
-The Budget page shows **one month**; the `Budget` tab of Reports shows a
-**period**, month by month. It adds no budget logic: `GET /api/budget/series`
-builds every month with the same function the page uses
-(`_build_budget_month`) and only lines the months up, so a column of the report
-*is* the Budget page for that month (asserted by a test).
+The Budget page shows **one month**; the budget block that opens the `Charts`
+tab of Reports shows a **period**, month by month. It adds no budget logic:
+`GET /api/budget/series` builds every month with the same function the page
+uses (`_build_budget_month`) and only lines the months up, so a column of the
+report *is* the Budget page for that month (asserted by a test).
 
-**Payload.** `months`, `totals` (per month: `income` / `expenses` /
-`allocations`, each `{value, planned, allocated}`, plus `cash_timing` and
+It took the place of the accrual *Income vs Expenses* chart there: this one is
+**cash basis** (§4) and also shows where the rest of the income went. The
+accrual view stays in the Income Statement tab and on the dashboard.
+
+### Budget → planned → actual: one figure, three layers
+
+A month is drafted three times: the **budget** first, **planned** transactions
+(scheduled or forecast) as they are created, **actual** ones as they are
+confirmed. Each replaces part of the one before it, and nothing obliges anyone
+to create the planned transactions — so a budgeted envelope with nothing
+scheduled would leave a hole in the future. The report closes it:
+
+- **A month still open** (the month holding today, or later) counts, per
+  envelope, the **larger of the budget and what is posted**. The difference is
+  the `unposted` measure — budget nothing has been posted against yet
+  (`budgets.unposted_budget`). A negative envelope works mirrored.
+- **A month that has closed** counts only what was posted. Unspent budget was
+  simply not spent; `unposted` is zero.
+
+So a future month the budget closes at zero closes at zero here too, whether
+or not its transactions were scheduled.
+
+| Layer | Drawn as |
+|---|---|
+| Actual | Solid |
+| Planned | Lighter, dashed (the app-wide planned style) |
+| Budgeted, not posted | A dotted outline; in the grid, a dotted edge, pale when the cell is mostly that |
+
+The **basis** switch picks how much counts (`BudgetBasis`, store state):
+
+| Basis | Figure |
+|---|---|
+| Posted | `value` — only what has a transaction. |
+| **Forecast** (default) | `value + unposted`. |
+| Budget | `allocated` — the plan alone, in one solid layer. |
+
+Where transactions are shown, an **expense** envelope past its budget gets a
+red corner in the grid (`overBudget`) — that is how a closed month is compared
+with its plan.
+
+### Payload
+
+`months`, `totals` (per month: `income` / `expenses` / `allocations`, each
+`{value, planned, unposted, allocated}`, plus `cash_timing` and
 `net_cash_flow`) and `sections`, whose envelopes are grouped under their
 **parent account — the first two components** (`Expenses:House:Rent` →
 `Expenses:House`) with the envelopes as `children`. `value` is what counted in
 the requested view (confirmed, plus planned in combined); `planned` is the
 planned share of it. Grouping is `budgets.group_envelope_series` — pure,
-`Decimal` until the boundary.
+`Decimal` until the boundary. `budget_applies` is false when no budget can be
+shown at all (see filters).
 
-**What the tab draws** (`components/reports/BudgetReport.tsx`):
+### What it draws (`components/reports/BudgetReport.tsx`)
 
 | Block | What it answers |
 |---|---|
-| Summary | Income, and Expenses / Allocations as a share of it; how many months closed at zero. |
-| Where the income went | One column per month: Expenses + Allocations stacked, the income as a **tick** across the column. A column that reaches its tick spent the whole income; an allocation below zero is money taken back out. |
+| Summary | Income, and Expenses / Allocations as a share of it; how many months closed at zero (on the Budget basis: what the plan leaves unallocated). |
+| Where the income went | One column per month: Expenses + Allocations stacked in their layers, the income as a **tick** across the column. A column that reaches its tick spent the whole income; an allocation below zero is money taken back out. |
 | Flow over the period | A Sankey: sources → Available → Expenses / Allocations → their groups. |
 | Envelopes by month | A grid, parents in rows and months in columns, tinted by size (one scale per section, square-root, so one huge figure does not blank the rest). A parent opens into its sub-accounts; a figure drills into its transactions. |
+
+The six column layers are always mounted, in stacking order: Recharts stacks
+in mount order, so a layer mounted later would land above the allocations.
 
 **The Sankey has no negative flows, and needs none.** An allocation group that
 is net negative over the period *gave money back* (a withdrawal, a loan drawn),
@@ -347,27 +393,32 @@ went out than came in, `Kept in cash` if less. Past ten groups a section folds
 its smallest into `Other`. See `utils/budgetSeries.ts` → `buildBudgetSankey`.
 
 **Amounts or % of spending.** One switch re-reads the grid and the Sankey as
-shares. A month's shares are measured against **expenses + allocations** —
-everything that left the pool. In a month that closed at zero that is the
-income; unlike the income it still means something under a filter. The Sankey
-measures against everything that came in.
+shares. A month's shares are measured against **expenses + allocations** on the
+chosen basis — everything that left the pool. In a month that closed at zero
+that is the income; unlike the income it still means something under a filter.
+The Sankey measures against everything that came in.
 
-**Filters — unlike the Budget page, this tab is a report and follows them:**
+### Filters — unlike the Budget page, this is a report and follows them
 
 | Filter | Effect |
 |---|---|
 | Period | Picks the months. No period = the whole ledger, capped at the most recent 120 months (`capped`). |
-| `P` (Actual / Actual + Planned) | As everywhere: combined folds planned in, and marks it by *style* — lighter, dashed columns and dashed cell edges — never as a series of its own. |
-| Account / Tag / Payee | Narrow the **transactions** that count, as in every other report. Under them income no longer equals expenses + allocations; the payload says `filtered` and the tab shows a note and hides the "months closed" figure. |
+| `P` (Actual / Actual + Planned) | As everywhere: combined folds planned in, and marks it by *style*, never as a series of its own. With planned off, the budget it had covered becomes unposted again. |
+| Account | Narrows the **transactions** that count, as in every other report, and keeps the budget of the envelopes at or under that account (`budgets.budget_in_scope`). |
+| Tag / Payee | Narrow the transactions; a budget belongs to an account only, so none applies — `budget_applies` is false, the basis switch hides and only what is posted shows. |
 | Conversion lens | Ignored — the budget is operating-currency only (§2). |
 
-The Budget page itself still ignores the FilterBar (§8).
+Under any of account / tag / payee, income no longer equals expenses +
+allocations; the payload says `filtered` and the block shows a note and hides
+the "months closed" figure. The Budget page itself still ignores the FilterBar
+(§8).
 
-**State and Cmd+K.** The amounts/% switch and the expanded rows are store state
-(`budgetReportShare`, `budgetReportExpandAll` + per-row overrides in
-`appStore`), so they survive leaving the tab and the palette can drive them:
-"View Budget Report (Month by Month)", "Budget Report: Show % of Spending" /
-"Show Amounts", "Budget Report: Expand / Collapse All Sub-accounts".
+**State and Cmd+K.** The basis, the amounts/% switch and the expanded rows are
+store state (`budgetReportBasis`, `budgetReportShare`, `budgetReportExpandAll`
++ per-row overrides in `appStore`), so they survive leaving the tab and the
+palette can drive them: "View Budget Charts (Month by Month)", "Budget Charts:
+Show Posted / Forecast / Budget", "Show % of Spending" / "Show Amounts",
+"Expand / Collapse All Sub-accounts".
 
 ## 10. Code map
 
@@ -375,12 +426,12 @@ The Budget page itself still ignores the FilterBar (§8).
 |---|---|
 | `backend/budgets.py` | Pure aggregation: `list_budget_directives`, `budgeted_accounts`, `sum_account_postings` (flag split, descendant roll-up, optional cash-leg filter), `sum_cash_delta`, `accounts_with_activity`, `overlaps_budgeted`, `dedupe_ghost_subtrees`, `section_for_account`/`budgetable_section`, `detect_overlap_warnings`. No `FavaLedger` access. |
 | `backend/account_types.py` | `BUDGETABLE_ALLOCATION_TYPES`, `is_budgetable_allocation` (descendant-aware). |
-| `backend/routers/budget.py` | `GET`/`PUT`/`POST copy`. Builds the response: sections, effective-allocation pool, the cash bridge, ghost union, `ghost_count`, warnings. `GET /api/budget/series` lines the months up for the report (§9). |
+| `backend/routers/budget.py` | `GET`/`PUT`/`POST copy`. Builds the response: sections, effective-allocation pool, the cash bridge, ghost union, `ghost_count`, warnings. `GET /api/budget/series` lines the months up for the report and computes the unposted budget of open months (§9). |
 | `frontend/src/components/BudgetView.tsx` | Page: month stepper, summary, sections; owns month state + Cmd+K signal consumption. |
 | `frontend/src/components/budget/BudgetSummary.tsx` | The indirect-method bridge table. |
 | `frontend/src/components/budget/*` | `BudgetSection`, `BudgetEnvelopeRow` (inline edit + ghost rendering), `EnvelopeBar`, `AddEnvelopeRow`. |
-| `frontend/src/components/reports/Budget{Report,Sankey,Grid}.tsx` | Reports → Budget (§9). |
-| `frontend/src/utils/budgetSeries.ts` | Pure shaping for the report: period totals, shares, chart rows, the Sankey, cell formats. |
+| `frontend/src/components/reports/Budget{Report,Sankey,Grid}.tsx` | The budget block of Reports → Charts (§9). |
+| `frontend/src/utils/budgetSeries.ts` | Pure shaping for the report: the three bases and their layers, period totals, shares, chart rows, the Sankey, cell formats. |
 
 ## 11. Invariants
 

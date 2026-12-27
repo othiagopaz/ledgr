@@ -3,15 +3,21 @@ import { useAppStore } from "../../stores/appStore";
 import { formatAmount, getLocale } from "../../utils/format";
 import { periodToDateRange } from "../../utils/dateUtils";
 import {
+  basisValues,
+  cellLayers,
   formatCompact,
   formatShare,
   heat,
+  layersOf,
   monthLabels,
+  overBudget,
   sectionGroups,
   share,
   spendingBase,
 } from "../../utils/budgetSeries";
 import type {
+  BudgetBasis,
+  BudgetSectionKey,
   BudgetSeriesEnvelope,
   BudgetSeriesResponse,
 } from "../../types";
@@ -20,6 +26,8 @@ interface Props {
   series: BudgetSeriesResponse;
   /** Show each figure as its share of the month's spending. */
   asShare: boolean;
+  /** Posted, forecast or the budget alone — see `BudgetBasis`. */
+  basis: BudgetBasis;
 }
 
 const SECTIONS = ["expenses", "allocations"] as const;
@@ -31,7 +39,7 @@ const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
  * they are where the income went — which is also what a share is measured
  * against (see `spendingBase`).
  */
-export default function BudgetGrid({ series, asShare }: Props) {
+export default function BudgetGrid({ series, asShare, basis }: Props) {
   const currency = series.operating_currency;
   const locale = getLocale(currency);
   const expandAll = useAppStore((s) => s.budgetReportExpandAll);
@@ -41,7 +49,7 @@ export default function BudgetGrid({ series, asShare }: Props) {
   const openDrill = useAppStore((s) => s.openDrill);
 
   const labels = monthLabels(series.months, locale);
-  const base = spendingBase(series);
+  const base = spendingBase(series, basis);
   const baseTotal = total(base);
   const isOpen = (account: string) => expanded[account] ?? expandAll;
   const anyOpen = SECTIONS.some((key) =>
@@ -64,34 +72,54 @@ export default function BudgetGrid({ series, asShare }: Props) {
     });
   };
 
-  const cells = (row: BudgetSeriesEnvelope, max: number) => (
+  const cells = (row: BudgetSeriesEnvelope, key: BudgetSectionKey, max: number) => (
     <>
-      {row.value.map((value, i) => {
-        const tint = heat(metric(value, base[i]), max);
+      {row.value.map((posted, i) => {
+        const layers = cellLayers(row, i, basis);
+        const value = layers.total;
+        // Mostly budget with nothing behind it yet: drawn hollow, like the
+        // outline in the chart — the size is a promise, not a fact.
+        const hollow = Math.abs(layers.unposted) > Math.abs(value) / 2;
+        const tint = heat(metric(value, base[i]), max) * (hollow ? 0.3 : 1);
+        // Past its budget — a reading of transactions, so not on the plan itself.
+        const over = key === "expenses" && basis !== "budget" ? overBudget(row, i) : 0;
+        // Only transactions can be opened; a cell holding budget alone has none.
+        const drillable = posted !== 0;
         const classes = [
           "budget-grid-cell",
-          value !== 0 ? "report-table-drill" : "",
+          drillable ? "report-table-drill" : "",
           tint > 0.5 ? "strong" : "",
           value < 0 ? "negative" : "",
-          row.planned[i] !== 0 ? "planned" : "",
+          layers.unposted !== 0 ? "unposted" : layers.planned !== 0 ? "planned" : "",
+          hollow ? "hollow" : "",
+          over > 0 ? "over" : "",
         ];
+        const detail = [
+          layers.planned !== 0 ? `${formatAmount(layers.planned, currency)} planned` : "",
+          layers.unposted !== 0
+            ? `${formatAmount(layers.unposted, currency)} budgeted, not posted`
+            : "",
+          over > 0
+            ? `${formatAmount(over, currency)} over a budget of ${formatAmount(row.allocated[i], currency)}`
+            : "",
+        ].filter(Boolean);
         return (
           <td
             key={series.months[i]}
             className={classes.filter(Boolean).join(" ")}
             style={{ "--heat": tint } as React.CSSProperties}
             title={`${row.label} · ${labels[i]}: ${formatAmount(value, currency)}${
-              row.planned[i] !== 0
-                ? ` (${formatAmount(row.planned[i], currency)} planned)`
-                : ""
+              detail.length ? ` (${detail.join(", ")})` : ""
             }`}
-            onClick={value !== 0 ? () => drill(row, i) : undefined}
+            onClick={drillable ? () => drill(row, i) : undefined}
           >
             {figure(value, base[i])}
           </td>
         );
       })}
-      <td className="budget-grid-total">{figure(total(row.value), baseTotal)}</td>
+      <td className="budget-grid-total">
+        {figure(total(basisValues(row, basis)), baseTotal)}
+      </td>
     </>
   );
 
@@ -119,12 +147,12 @@ export default function BudgetGrid({ series, asShare }: Props) {
           {SECTIONS.map((key) => {
             const groups = sectionGroups(series, key);
             if (groups.length === 0) return null;
-            const totals = series.totals.map((t) => t[key].value);
+            const totals = series.totals.map((t) => layersOf(t[key], basis).total);
             // One scale per section: allocations hold the occasional very
             // large figure, which would wash the expenses out.
             const max = Math.max(
               0,
-              ...groups.flatMap((g) => g.value.map((v, i) => metric(v, base[i]))),
+              ...groups.flatMap((g) => basisValues(g, basis).map((v, i) => metric(v, base[i]))),
             );
             return (
               <Fragment key={key}>
@@ -159,13 +187,13 @@ export default function BudgetGrid({ series, asShare }: Props) {
                             <span className="budget-grid-leaf">{group.label}</span>
                           )}
                         </th>
-                        {cells(group, max)}
+                        {cells(group, key, max)}
                       </tr>
                       {open &&
                         group.children.map((child) => (
                           <tr key={child.account} className="budget-grid-child">
                             <th className="budget-grid-name">{child.label}</th>
-                            {cells(child, max)}
+                            {cells(child, key, max)}
                           </tr>
                         ))}
                     </Fragment>

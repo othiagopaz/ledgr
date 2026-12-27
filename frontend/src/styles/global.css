@@ -1829,7 +1829,8 @@ button.acct-edit:hover {
 .report-chart-controls { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .report-chart-note { font-size: 12px; color: var(--text-secondary); margin: -4px 0 10px; line-height: 1.45; }
 .report-chart-note-below { margin: 8px 0 0; }
-/* ── Reports → Budget ─────────────────────────────────────────────────── */
+/* ── Reports → Charts: the budget block ───────────────────────────────── */
+.budget-controls { flex-wrap: wrap; }
 .budget-summary { margin: 0; flex-wrap: wrap; gap: 16px 40px; }
 .budget-legend {
   display: flex; gap: 16px; margin-bottom: 8px;
@@ -1838,6 +1839,13 @@ button.acct-edit:hover {
 .budget-legend span { display: flex; align-items: center; gap: 5px; }
 .budget-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .budget-legend i.tick { height: 2px; width: 14px; border-radius: 1px; background: var(--color-text-primary); }
+/* The two styles a column can take besides solid — keys, not series. */
+.budget-legend .style-key { color: var(--color-text-tertiary); }
+.budget-legend i.planned {
+  background: color-mix(in oklab, var(--midnight-800) 22%, transparent);
+  outline: 1px dashed var(--midnight-800); outline-offset: -1px;
+}
+.budget-legend i.unposted { outline: 1px dotted var(--midnight-800); outline-offset: -1px; }
 
 .budget-tooltip {
   background: var(--bg-secondary);
@@ -1853,6 +1861,7 @@ button.acct-edit:hover {
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
+.budget-tooltip-row.sub { padding-left: 10px; font-size: 11px; color: var(--color-text-tertiary); }
 
 .budget-sankey-label { font-size: 12px; fill: var(--color-text-primary); }
 .budget-sankey-label.hub {
@@ -1910,6 +1919,16 @@ button.acct-edit:hover {
 .budget-grid-cell.negative { color: var(--amount-negative); }
 /* Planned is a style, here too: a dashed edge on the cells that include it. */
 .budget-grid-cell.planned { outline: 1px dashed var(--color-text-tertiary); outline-offset: -1px; }
+/* …and budget with nothing posted yet: dotted, the faintest of the three. */
+.budget-grid-cell.unposted { outline: 1px dotted var(--color-text-secondary); outline-offset: -1px; }
+.budget-grid-cell.hollow { color: var(--color-text-secondary); }
+/* Past its budget: a corner, so the tint and the figure stay readable. */
+.budget-grid-cell.over { position: relative; }
+.budget-grid-cell.over::after {
+  content: ""; position: absolute; top: 0; right: 0;
+  border-top: 7px solid var(--amount-negative); border-left: 7px solid transparent;
+  border-top-right-radius: 3px;
+}
 .budget-grid-cell.report-table-drill:hover { text-decoration: none; filter: brightness(0.92); }
 .budget-grid-section th,
 .budget-grid-section td { font-weight: 600; padding-top: 10px; height: 34px; vertical-align: bottom; }

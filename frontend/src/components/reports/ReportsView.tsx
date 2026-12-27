@@ -1,4 +1,3 @@
-import IncomeExpenseChart from "./IncomeExpenseChart";
 import NetWorthChart from "./NetWorthChart";
 import AccountBalanceChart from "./AccountBalanceChart";
 import IncomeStatement from "./IncomeStatement";
@@ -17,7 +16,6 @@ const REPORT_TABS = [
   { key: "cash-flow", label: "Cash Flow" },
   { key: "balance-sheet", label: "Balance Sheet" },
   { key: "holdings", label: "Holdings" },
-  { key: "budget", label: "Budget" },
 ] as const satisfies readonly { key: ReportTab; label: string }[];
 
 export default function ReportsView() {
@@ -38,10 +36,9 @@ export default function ReportsView() {
       <div className="reports-content">
         {activeTab === "charts" && (
           <>
-            <div className="report-section">
-              <h3 className="report-section-title">Income vs Expenses</h3>
-              <IncomeExpenseChart />
-            </div>
+            {/* Where the income went, month by month (cash basis, from the
+                budget). The accrual view lives in the Income Statement tab. */}
+            <BudgetReport />
             <div className="report-section">
               <h3 className="report-section-title">Net Worth</h3>
               <NetWorthChart />
@@ -76,7 +73,6 @@ export default function ReportsView() {
             <HoldingsTable />
           </div>
         )}
-        {activeTab === "budget" && <BudgetReport />}
       </div>
     </div>
   );

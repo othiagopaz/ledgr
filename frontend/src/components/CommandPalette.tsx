@@ -334,9 +334,9 @@ export default function CommandPalette() {
       setCommandPaletteOpen(false);
     },
   });
-  // Reports → Budget, and its two display choices (store state, so they
-  // apply whether or not the tab is mounted yet).
-  const budgetReport = (id: string, label: string, apply?: () => void) =>
+  // Reports → Charts, the budget block, and its display choices (store state,
+  // so they apply whether or not the tab is mounted yet).
+  const budgetCharts = (id: string, label: string, apply?: () => void) =>
     items.push({
       id,
       label,
@@ -344,24 +344,36 @@ export default function CommandPalette() {
       action: () => {
         apply?.();
         openTab({ id: "reports", type: "report", label: "Reports" });
-        useCommoditiesUi.getState().setReportsTab("budget");
+        useCommoditiesUi.getState().setReportsTab("charts");
         setCommandPaletteOpen(false);
       },
     });
-  budgetReport("view:budget-report", "View Budget Report (Month by Month)");
-  if (useAppStore.getState().budgetReportShare) {
-    budgetReport("budget-report:amounts", "Budget Report: Show Amounts", () =>
+  budgetCharts("view:budget-charts", "View Budget Charts (Month by Month)");
+  const budgetUi = useAppStore.getState();
+  const bases = [
+    ["posted", "Budget Charts: Show Posted (Transactions Only)"],
+    ["forecast", "Budget Charts: Show Forecast (Posted + Unposted Budget)"],
+    ["budget", "Budget Charts: Show Budget (The Plan Alone)"],
+  ] as const;
+  for (const [basis, label] of bases) {
+    if (budgetUi.budgetReportBasis === basis) continue;
+    budgetCharts(`budget-charts:${basis}`, label, () =>
+      useAppStore.getState().setBudgetReportBasis(basis),
+    );
+  }
+  if (budgetUi.budgetReportShare) {
+    budgetCharts("budget-charts:amounts", "Budget Charts: Show Amounts", () =>
       useAppStore.getState().setBudgetReportShare(false),
     );
   } else {
-    budgetReport("budget-report:share", "Budget Report: Show % of Spending", () =>
+    budgetCharts("budget-charts:share", "Budget Charts: Show % of Spending", () =>
       useAppStore.getState().setBudgetReportShare(true),
     );
   }
-  budgetReport("budget-report:expand", "Budget Report: Expand All Sub-accounts", () =>
+  budgetCharts("budget-charts:expand", "Budget Charts: Expand All Sub-accounts", () =>
     useAppStore.getState().setBudgetReportExpandAll(true),
   );
-  budgetReport("budget-report:collapse", "Budget Report: Collapse All Sub-accounts", () =>
+  budgetCharts("budget-charts:collapse", "Budget Charts: Collapse All Sub-accounts", () =>
     useAppStore.getState().setBudgetReportExpandAll(false),
   );
 

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import datetime
 from decimal import Decimal
+from typing import Any
 
 from beancount.core import data
 
@@ -290,14 +291,52 @@ def detect_overlap_warnings(accounts: list[str]) -> list[str]:
 
 
 # ------------------------------------------------------------------
-# Month-by-month series (Reports → Budget)
+# Month-by-month series (Reports → Charts)
 # ------------------------------------------------------------------
 
 #: What each envelope carries per month in the series.
 #: ``value`` is what counted in the requested view (confirmed, plus planned in
 #: the combined view); ``planned`` is the planned share of it; ``allocated`` is
 #: Fava's directive amount.
-SERIES_MEASURES = ("value", "planned", "allocated")
+SERIES_MEASURES = ("value", "planned", "unposted", "allocated")
+
+
+def unposted_budget(
+    allocated: Decimal, posted: Decimal, *, month_open: bool
+) -> Decimal:
+    """Budget that has no transaction behind it yet.
+
+    The budget is the first draft of a month, planned transactions the second,
+    confirmed ones the last: ``budget → planned → actual``.  While a month is
+    still open, whatever part of an envelope nothing has been posted against is
+    still expected to happen, so the month's forecast is the larger of the
+    budget and what is posted.  This is that difference.
+
+    Once the month has closed an unspent budget was simply not spent: zero.
+    A negative envelope (a planned withdrawal) works the same way, mirrored.
+    """
+    if not month_open or allocated == 0:
+        return Decimal(0)
+    gap = allocated - posted
+    if allocated > 0:
+        return max(gap, Decimal(0))
+    return min(gap, Decimal(0))
+
+
+def budget_in_scope(account: str, filters: dict[str, Any]) -> bool:
+    """Whether an envelope's budget survives the report's filters.
+
+    A budget belongs to an account and nothing else, so a tag or payee filter
+    leaves no budget to speak of, and an account filter keeps the envelopes at
+    or under the filtered account.
+    """
+    if filters.get("tags") or filters.get("payee"):
+        return False
+    scope = filters.get("account")
+    if not scope:
+        return True
+    scopes = [scope] if isinstance(scope, str) else list(scope)
+    return any(account == s or account.startswith(s + ":") for s in scopes)
 
 
 def envelope_group(account: str) -> str:

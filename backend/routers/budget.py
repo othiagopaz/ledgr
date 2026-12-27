@@ -31,12 +31,14 @@ from account_types import (
 )
 from budgets import (
     SERIES_MEASURES,
+    budget_in_scope,
     accounts_with_activity,
     budgetable_section,
     budgeted_accounts,
     detect_overlap_warnings,
     dedupe_ghost_subtrees,
     group_envelope_series,
+    unposted_budget,
     list_budget_directives,
     overlaps_budgeted,
     sum_account_postings,
@@ -99,6 +101,11 @@ def _build_budget_response(
     return _build_budget_month(ledger, month, view_mode)[0]
 
 
+def _today() -> dt.date:
+    """Today, behind a seam: which months are still open depends on it."""
+    return dt.date.today()
+
+
 def _build_budget_month(
     ledger: FavaLedger,
     month: str,
@@ -119,7 +126,9 @@ def _build_budget_month(
     """
     oc = ledger.options["operating_currency"][0]
     month_start, month_end = _month_bounds(month)
-    today = dt.date.today()
+    today = _today()
+    # Open = the month holding today, or a later one.
+    month_open = month_end > today
 
     if type_map is None:
         type_map = build_account_type_map(ledger.all_entries)
@@ -262,6 +271,9 @@ def _build_budget_month(
                 # pending in the combined view, nothing in actual.
                 "planned": pending if view_mode != "actual" else Decimal(0),
                 "allocated": allocated,
+                "unposted": unposted_budget(
+                    allocated, disp_realized, month_open=month_open
+                ),
             }
         )
 
@@ -397,7 +409,7 @@ def _build_budget_month(
 
 
 # ------------------------------------------------------------------
-# Month-by-month series (Reports → Budget)
+# Month-by-month series (Reports → Charts)
 # ------------------------------------------------------------------
 
 #: A request with no period spans the whole ledger; this bounds how many
@@ -470,7 +482,18 @@ def _build_budget_series(
             **{m: num(item[m]) for m in SERIES_MEASURES},
         }
 
-    grouped = group_envelope_series([raw["rows"] for raw in raw_months])
+    # A budget belongs to an account: under a filter only the envelopes it
+    # still describes keep theirs (none at all under a tag or payee).
+    month_rows = [
+        [
+            row
+            if budget_in_scope(row["account"], filters)
+            else {**row, "allocated": Decimal(0), "unposted": Decimal(0)}
+            for row in raw["rows"]
+        ]
+        for raw in raw_months
+    ]
+    grouped = group_envelope_series(month_rows)
     sections = [
         {
             "key": key,
@@ -484,16 +507,19 @@ def _build_budget_series(
     ]
 
     totals = []
-    for month, raw in zip(months, raw_months):
-        planned = {key: Decimal(0) for key in _SECTION_ORDER}
-        for row in raw["rows"]:
-            planned[row["section"]] += row["planned"]
+    for month, raw, rows in zip(months, raw_months, month_rows):
+        summed = {
+            key: {m: Decimal(0) for m in ("planned", "unposted", "allocated")}
+            for key in _SECTION_ORDER
+        }
+        for row in rows:
+            for measure in summed[row["section"]]:
+                summed[row["section"]][measure] += row[measure]
         line: dict[str, Any] = {"month": month}
         for key in _SECTION_ORDER:
             line[key] = {
                 "value": decimal_to_report_number(raw["subtotals"][key]["realized"]),
-                "planned": decimal_to_report_number(planned[key]),
-                "allocated": decimal_to_report_number(raw["subtotals"][key]["allocated"]),
+                **{m: decimal_to_report_number(v) for m, v in summed[key].items()},
             }
         line["cash_timing"] = decimal_to_report_number(raw["cash_timing"])
         line["net_cash_flow"] = decimal_to_report_number(raw["net_cash_flow"])
@@ -504,6 +530,8 @@ def _build_budget_series(
         "months": months,
         "totals": totals,
         "sections": sections,
+        # False under a tag or payee filter, where no budget applies at all.
+        "budget_applies": not (filters.get("tags") or filters.get("payee")),
     }
 
 
@@ -609,7 +637,7 @@ def get_budget_series(
     view_mode: str = Query("combined", pattern="^(actual|planned|combined)$"),
     ledger: FavaLedger = Depends(get_ledger),
 ) -> dict[str, Any]:
-    """The budget month by month over a period (Reports → Budget).
+    """The budget month by month over a period (Reports → Charts).
 
     ``from_date`` / ``to_date`` pick the months (``to_date`` exclusive, as in
     every report).  ``account`` / ``tags`` / ``payee`` narrow the transactions

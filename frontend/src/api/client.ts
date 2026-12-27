@@ -444,7 +444,7 @@ export async function fetchBudget(
   return get(`/api/budget?${params}`);
 }
 
-/** The budget month by month over the global period (Reports → Budget). */
+/** The budget month by month over the global period (Reports → Charts). */
 export async function fetchBudgetSeries(
   viewMode: ViewMode = "combined",
   filters?: GlobalFilters,

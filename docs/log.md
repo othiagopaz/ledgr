@@ -9,6 +9,12 @@ Append-only record of wiki changes, ingests, and lint passes. Most recent first.
 
 ---
 
+## 2026-12-27 — Budget charts: budget → planned → actual, and into Charts
+
+- The month-by-month budget report moved from its own tab into Reports → Charts, in place of the accrual Income vs Expenses chart (which stays on the dashboard). It now reads one figure in three layers: actual (solid), planned (dashed) and **budgeted, not posted** (dotted) — in a month still open an envelope counts the larger of its budget and what is posted, so a budget with no scheduled transactions no longer leaves a hole. A Posted / Forecast / Budget switch picks the basis; an expense past its budget is marked in the grid. See [`features/budgets.md`](features/budgets.md) §9.
+
+---
+
 ## 2026-12-27 — Reports → Budget: the budget month by month
 
 - New `Budget` tab in Reports: summary, "Where the income went" (monthly columns with the income as a tick), a Sankey of the period, and an envelope grid with expenses and allocations, a % of spending switch and parents that open into sub-accounts. Backed by `GET /api/budget/series`, which reuses the Budget page's month builder. Unlike the Budget page, the tab follows the global filters. See [`features/budgets.md`](features/budgets.md) §9.

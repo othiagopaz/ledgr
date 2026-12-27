@@ -21,8 +21,10 @@ import ledger as ledger_mod
 from account_types import build_account_type_map, is_budgetable_allocation
 from budgets import (
     accounts_with_activity,
+    budget_in_scope,
     envelope_group,
     group_envelope_series,
+    unposted_budget,
     budgeted_accounts,
     dedupe_ghost_subtrees,
     detect_overlap_warnings,
@@ -1235,18 +1237,60 @@ class TestPayableIsAnAllocationEnvelope:
 
 
 # ==================================================================
-# Month-by-month series (Reports → Budget)
+# Month-by-month series (Reports → Charts)
 # ==================================================================
 
 
-def _row(section: str, account: str, value: str, planned: str = "0", allocated: str = "0") -> dict:
+def _row(
+    section: str,
+    account: str,
+    value: str,
+    planned: str = "0",
+    allocated: str = "0",
+    unposted: str = "0",
+) -> dict:
     return {
         "section": section,
         "account": account,
         "value": Decimal(value),
         "planned": Decimal(planned),
         "allocated": Decimal(allocated),
+        "unposted": Decimal(unposted),
     }
+
+
+class TestUnpostedBudget:
+    def test_open_month_owes_what_nothing_was_posted_against(self) -> None:
+        assert unposted_budget(Decimal("500"), Decimal("120"), month_open=True) == Decimal("380")
+
+    def test_overspent_envelope_owes_nothing(self) -> None:
+        assert unposted_budget(Decimal("500"), Decimal("650"), month_open=True) == 0
+
+    def test_closed_month_owes_nothing(self) -> None:
+        # Unspent budget of a month that ended was simply not spent.
+        assert unposted_budget(Decimal("500"), Decimal("120"), month_open=False) == 0
+
+    def test_unbudgeted_activity_owes_nothing(self) -> None:
+        assert unposted_budget(Decimal("0"), Decimal("75"), month_open=True) == 0
+
+    def test_planned_withdrawal_is_mirrored(self) -> None:
+        assert unposted_budget(Decimal("-900"), Decimal("-300"), month_open=True) == Decimal("-600")
+        assert unposted_budget(Decimal("-900"), Decimal("-1000"), month_open=True) == 0
+
+
+class TestBudgetInScope:
+    def test_no_filter_keeps_every_budget(self) -> None:
+        assert budget_in_scope("Expenses:Food", {})
+
+    def test_tag_or_payee_leaves_no_budget(self) -> None:
+        assert not budget_in_scope("Expenses:Food", {"tags": ["trip"]})
+        assert not budget_in_scope("Expenses:Food", {"payee": "Uber"})
+
+    def test_account_filter_keeps_envelopes_at_or_under_it(self) -> None:
+        assert budget_in_scope("Expenses:Food", {"account": "Expenses:Food"})
+        assert budget_in_scope("Expenses:Food:Lunch", {"account": "Expenses:Food"})
+        assert not budget_in_scope("Expenses:Foodie", {"account": "Expenses:Food"})
+        assert not budget_in_scope("Expenses:Rent", {"account": ["Expenses:Food"]})
 
 
 class TestGroupEnvelopeSeries:
@@ -1363,3 +1407,78 @@ class TestBudgetSeriesEndpoint:
 
     def test_bad_date_is_rejected(self, budget_client: TestClient) -> None:
         assert budget_client.get("/api/budget/series?from_date=nope").status_code == 400
+
+    # -- budget → planned → actual: the unposted part of an open month ------
+
+    @staticmethod
+    def _envelopes(body: dict):
+        for section in body["sections"]:
+            for group in section["groups"]:
+                yield from group["children"] or [group]
+
+    def test_closed_months_carry_no_unposted_budget(
+        self, budget_client: TestClient
+    ) -> None:
+        # The fixture's months ended long ago: what was not spent stayed unspent.
+        body = self._series(budget_client, "from_date=2024-01-01&to_date=2024-03-01")
+        assert body["budget_applies"] is True
+        assert all(e["unposted"] == [0.0, 0.0] for e in self._envelopes(body))
+        assert all(t[k]["unposted"] == 0.0 for t in body["totals"] for k in ("income", "expenses", "allocations"))
+
+    def test_open_month_fills_the_gap_with_the_budget(
+        self, budget_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import routers.budget as budget_router
+
+        monkeypatch.setattr(budget_router, "_today", lambda: datetime.date(2024, 1, 15))
+        window = "from_date=2024-01-01&to_date=2024-02-01"
+        body = self._series(budget_client, window)
+        envelopes = {e["account"]: e for e in self._envelopes(body)}
+
+        # Restaurant: 500 budgeted, less posted — the rest is still expected.
+        food = envelopes["Expenses:Food:Restaurant"]
+        assert food["allocated"][0] == 500.0
+        assert 0 < food["value"][0] < 500.0
+        assert food["unposted"][0] == pytest.approx(500.0 - food["value"][0])
+        # Rent was paid in full; unbudgeted activity has no budget to fill.
+        assert envelopes["Expenses:Rent"]["unposted"][0] == 0.0
+        assert all(e["unposted"][0] == 0.0 for e in envelopes.values() if e["allocated"][0] == 0.0)
+        # The forecast of every envelope is the larger of budget and posted.
+        for e in envelopes.values():
+            assert e["value"][0] + e["unposted"][0] == pytest.approx(
+                max(e["allocated"][0], e["value"][0])
+            )
+        # Section totals are the sum of their envelopes.
+        for section in body["sections"]:
+            assert body["totals"][0][section["key"]]["unposted"] == pytest.approx(
+                sum(g["unposted"][0] for g in section["groups"])
+            )
+
+        # Turning planned off uncovers the 100.00 the planned lunch had covered.
+        actual = self._series(budget_client, window + "&view_mode=actual")
+        actual_food = next(
+            e for e in self._envelopes(actual) if e["account"] == "Expenses:Food:Restaurant"
+        )
+        assert actual_food["unposted"][0] == pytest.approx(food["unposted"][0] + 100.0)
+
+    def test_a_budget_follows_only_an_account_filter(
+        self, budget_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import routers.budget as budget_router
+
+        monkeypatch.setattr(budget_router, "_today", lambda: datetime.date(2024, 1, 15))
+        window = "from_date=2024-01-01&to_date=2024-02-01"
+
+        rent = self._series(budget_client, window + "&account=Expenses:Rent")
+        assert rent["budget_applies"] is True
+        kept = {e["account"] for e in self._envelopes(rent) if e["allocated"][0] != 0.0}
+        assert kept == {"Expenses:Rent"}
+        assert rent["totals"][0]["expenses"]["allocated"] == 3000.0
+
+        # A payee has no budget: nothing budgeted, nothing left to post.
+        by_payee = self._series(budget_client, window + "&payee=Bistro")
+        assert by_payee["budget_applies"] is False
+        assert all(
+            e["allocated"][0] == 0.0 and e["unposted"][0] == 0.0
+            for e in self._envelopes(by_payee)
+        )

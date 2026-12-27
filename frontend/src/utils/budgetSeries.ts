@@ -1,13 +1,16 @@
 /**
- * Shaping for Reports → Budget: the monthly chart, the Sankey and the grid all
+ * Shaping for the budget block of Reports → Charts: the monthly chart, the Sankey and the grid all
  * read the same `/api/budget/series` payload; this turns it into what each one
  * draws. Pure — no accounting happens here, only arranging and ratios.
  */
 
 import type {
+  BudgetBasis,
   BudgetSectionKey,
   BudgetSeriesGroup,
+  BudgetSeriesMeasures,
   BudgetSeriesResponse,
+  BudgetSeriesTotal,
 } from "../types";
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
@@ -18,6 +21,78 @@ export function sectionGroups(
   key: BudgetSectionKey,
 ): BudgetSeriesGroup[] {
   return series.sections.find((s) => s.key === key)?.groups ?? [];
+}
+
+// ---------------------------------------------------------------------------
+// Basis — budget → planned → actual
+
+/**
+ * One figure, split into how sure it is. The three parts stack into `total`:
+ * what is confirmed (or, on the `budget` basis, the plan itself), what a
+ * planned transaction adds, and what only the budget still promises.
+ */
+export interface BudgetLayers {
+  solid: number;
+  planned: number;
+  unposted: number;
+  total: number;
+}
+
+type Figures = { value: number; planned: number; unposted: number; allocated: number };
+
+export function layersOf(f: Figures, basis: BudgetBasis): BudgetLayers {
+  if (basis === "budget") {
+    return { solid: f.allocated, planned: 0, unposted: 0, total: f.allocated };
+  }
+  const unposted = basis === "forecast" ? f.unposted : 0;
+  return {
+    solid: cents(f.value - f.planned),
+    planned: f.planned,
+    unposted,
+    total: cents(f.value + unposted),
+  };
+}
+
+/** The layers of month `i` of an envelope or group. */
+export function cellLayers(row: BudgetSeriesMeasures, i: number, basis: BudgetBasis): BudgetLayers {
+  return layersOf(
+    {
+      value: row.value[i],
+      planned: row.planned[i],
+      unposted: row.unposted[i],
+      allocated: row.allocated[i],
+    },
+    basis,
+  );
+}
+
+/** An envelope's figure per month on a basis. */
+export function basisValues(row: BudgetSeriesMeasures, basis: BudgetBasis): number[] {
+  return row.value.map((_, i) => cellLayers(row, i, basis).total);
+}
+
+/**
+ * What a month has left once everything is counted. Posted: the net cash flow.
+ * Forecast: that, with the unposted budget still to come in and go out.
+ * Budget: what the plan itself leaves unallocated.
+ */
+export function monthNet(t: BudgetSeriesTotal, basis: BudgetBasis): number {
+  if (basis === "budget") {
+    return cents(t.income.allocated - t.expenses.allocated - t.allocations.allocated);
+  }
+  if (basis === "posted") return t.net_cash_flow;
+  return cents(
+    t.net_cash_flow + t.income.unposted - t.expenses.unposted - t.allocations.unposted,
+  );
+}
+
+/**
+ * Spent past its budget: only an expense envelope that has one, and only where
+ * transactions are what is shown.
+ */
+export function overBudget(row: BudgetSeriesMeasures, i: number): number {
+  const over = row.value[i] - row.allocated[i];
+  return row.allocated[i] > 0 && over > 0.005 ? cents(over) : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -47,13 +122,19 @@ export interface BudgetPeriodTotals {
   months: number;
 }
 
-export function periodTotals(series: BudgetSeriesResponse): BudgetPeriodTotals {
+export function periodTotals(
+  series: BudgetSeriesResponse,
+  basis: BudgetBasis = "posted",
+): BudgetPeriodTotals {
+  const of = (key: BudgetSectionKey) =>
+    cents(sum(series.totals.map((t) => layersOf(t[key], basis).total)));
+  const nets = series.totals.map((t) => monthNet(t, basis));
   return {
-    income: cents(sum(series.totals.map((t) => t.income.value))),
-    expenses: cents(sum(series.totals.map((t) => t.expenses.value))),
-    allocations: cents(sum(series.totals.map((t) => t.allocations.value))),
-    netCashFlow: cents(sum(series.totals.map((t) => t.net_cash_flow))),
-    closedMonths: series.totals.filter((t) => Math.abs(t.net_cash_flow) < 0.005).length,
+    income: of("income"),
+    expenses: of("expenses"),
+    allocations: of("allocations"),
+    netCashFlow: cents(sum(nets)),
+    closedMonths: nets.filter((n) => Math.abs(n) < 0.005).length,
     months: series.totals.length,
   };
 }
@@ -66,8 +147,13 @@ export function periodTotals(series: BudgetSeriesResponse): BudgetPeriodTotals {
  * expenses plus allocations. In a month that closed at zero that is the
  * income; unlike the income it still means something under a filter.
  */
-export function spendingBase(series: BudgetSeriesResponse): number[] {
-  return series.totals.map((t) => cents(t.expenses.value + t.allocations.value));
+export function spendingBase(
+  series: BudgetSeriesResponse,
+  basis: BudgetBasis = "posted",
+): number[] {
+  return series.totals.map((t) =>
+    cents(layersOf(t.expenses, basis).total + layersOf(t.allocations, basis).total),
+  );
 }
 
 /** `value / base`, or null when there is no base to be a share of. */
@@ -81,32 +167,44 @@ export function share(value: number, base: number): number | null {
 export interface BudgetFlowRow {
   month: string;
   label: string;
-  /** Confirmed part of each column, and what planned adds to it. */
+  /**
+   * Each column in its layers: the solid part, what planned transactions add,
+   * and what only the budget still promises.
+   */
   expenses: number;
   expenses_planned: number;
+  expenses_unposted: number;
   allocations: number;
   allocations_planned: number;
+  allocations_unposted: number;
   income: number;
-  /** Whole figures — what the tooltip reports. */
-  total: { expenses: number; allocations: number; income: number };
+  /** Whole figures, with their layers — what the tooltip reports. */
+  total: { expenses: BudgetLayers; allocations: BudgetLayers; income: BudgetLayers };
 }
 
-export function flowRows(series: BudgetSeriesResponse, locale?: string): BudgetFlowRow[] {
+export function flowRows(
+  series: BudgetSeriesResponse,
+  basis: BudgetBasis = "posted",
+  locale?: string,
+): BudgetFlowRow[] {
   const labels = monthLabels(series.months, locale);
-  return series.totals.map((t, i) => ({
-    month: t.month,
-    label: labels[i],
-    expenses: cents(t.expenses.value - t.expenses.planned),
-    expenses_planned: t.expenses.planned,
-    allocations: cents(t.allocations.value - t.allocations.planned),
-    allocations_planned: t.allocations.planned,
-    income: t.income.value,
-    total: {
-      expenses: t.expenses.value,
-      allocations: t.allocations.value,
-      income: t.income.value,
-    },
-  }));
+  return series.totals.map((t, i) => {
+    const expenses = layersOf(t.expenses, basis);
+    const allocations = layersOf(t.allocations, basis);
+    const income = layersOf(t.income, basis);
+    return {
+      month: t.month,
+      label: labels[i],
+      expenses: expenses.solid,
+      expenses_planned: expenses.planned,
+      expenses_unposted: expenses.unposted,
+      allocations: allocations.solid,
+      allocations_planned: allocations.planned,
+      allocations_unposted: allocations.unposted,
+      income: income.total,
+      total: { expenses, allocations, income },
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -150,9 +248,10 @@ export interface BudgetSankey {
  */
 export function buildBudgetSankey(
   series: BudgetSeriesResponse,
+  basis: BudgetBasis = "posted",
   maxPerSection = 10,
 ): BudgetSankey {
-  const total = (g: BudgetSeriesGroup) => cents(sum(g.value));
+  const total = (g: BudgetSeriesGroup) => cents(sum(basisValues(g, basis)));
 
   const sources: { name: string; kind: SankeyKind; value: number }[] = [];
   for (const g of sectionGroups(series, "income")) {

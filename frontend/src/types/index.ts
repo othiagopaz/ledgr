@@ -454,7 +454,7 @@ export interface BudgetResponse {
   warnings: string[];
 }
 
-// Budget, month by month (Reports → Budget). Lists are index-aligned with
+// Budget, month by month (Reports → Charts). Lists are index-aligned with
 // `months`.
 
 export interface BudgetSeriesMeasures {
@@ -462,9 +462,22 @@ export interface BudgetSeriesMeasures {
   value: number[];
   /** The planned share of `value` (all zeros in the actual view). */
   planned: number[];
+  /**
+   * Budget nothing has been posted against yet — open months only (the month
+   * holding today and later); zero once a month has closed.
+   */
+  unposted: number[];
   /** Fava's budget directive amount. */
   allocated: number[];
 }
+
+/**
+ * Which reading of the budget a report shows. `budget → planned → actual`:
+ * - `posted`   what has a transaction (confirmed, plus planned per the toggle);
+ * - `forecast` posted, plus the budget still unposted in open months;
+ * - `budget`   the plan alone — the envelopes' amounts.
+ */
+export type BudgetBasis = 'posted' | 'forecast' | 'budget';
 
 export interface BudgetSeriesEnvelope extends BudgetSeriesMeasures {
   account: string;
@@ -488,6 +501,7 @@ export interface BudgetSeriesSection {
 export interface BudgetSeriesCell {
   value: number;
   planned: number;
+  unposted: number;
   allocated: number;
 }
 
@@ -509,6 +523,8 @@ export interface BudgetSeriesResponse {
   capped: boolean;
   /** True under an account / tag / payee filter: totals no longer close. */
   filtered: boolean;
+  /** False under a tag or payee filter: a budget belongs to an account only. */
+  budget_applies: boolean;
 }
 
 // Series types
