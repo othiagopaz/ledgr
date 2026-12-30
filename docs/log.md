@@ -12,6 +12,7 @@ Append-only record of wiki changes, ingests, and lint passes. Most recent first.
 ## 2026-12-30 — README: MCP server section and screenshot; GitHub owner links fixed
 
 - README gains a "Use it from an LLM" section (client config, the 11 tools, example prompts, the balance guard), a "What you get" bullet, and a dashboard screenshot generated from `data/example.beancount` only. Sourced from [`features/mcp-server.md`](features/mcp-server.md) and `backend/mcp_server.py`.
+- Two more screenshots (Reports → Charts, Income Statement) in a "A look inside" section. To make Charts show something, `data/example.beancount` gained `ledgr-type` metadata on its Assets/Liabilities accounts (the legacy `*_prefixes` options it carried are no longer read, so nothing counted as cash) and a Jan–Jun 2026 `custom "budget"` plan whose expenses sum to the income envelope. No transactions changed.
 - Repo links and badges in `README.md` and `brand/applications.md` now point at `othiagopaz/ledgr`. Documentation only.
 
 ---

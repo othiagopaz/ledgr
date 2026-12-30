@@ -53,6 +53,24 @@ and sends you encouragement on Sundays: this is not that app.
 - **An MCP server for LLMs.** Ledgr ships one, so an LLM (Claude Desktop, Claude Code) can record transactions and pull reports in natural language.
 - **Keyboard-first.** Every action in one or two keystrokes. The mouse is supported, never required.
 
+## A look inside
+
+Reports → Charts: where the month's income went against the budget, the flow
+of money over the period (click any account to open it up), and every envelope
+month by month.
+
+<p align="center">
+  <img src="./assets/screenshot-charts.png" alt="Ledgr Reports, Charts tab: income vs expenses and allocations per month, a Sankey of the period's money flow, and a grid of budget envelopes by month" width="900">
+</p>
+
+The same ledger as a plain Income Statement, month by month:
+
+<p align="center">
+  <img src="./assets/screenshot-income-statement.png" alt="Ledgr Reports, Income Statement tab: income and expenses by month with totals and net income" width="900">
+</p>
+
+Both come from the bundled example ledger, `data/example.beancount`.
+
 ## Install
 
 Prerequisites: Python 3.12+, Node.js 20+, and `bison` ≥ 3.8 (Beancount
