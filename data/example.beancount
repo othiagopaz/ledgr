@@ -68,16 +68,19 @@ option "operating_currency" "USD"
 
 1980-05-12 open Equity:Opening-Balances
 1980-05-12 open Liabilities:AccountsPayable
+  ledgr-type: "payable"
 
 
 
 * Banking
 
 2024-01-01 open Assets:US:BofA
+  ledgr-type: "cash"
   institution: "Bank of America"
   address: "123 America Street, LargeTown, USA"
   phone: "+1.012.345.6789"
 2024-01-01 open Assets:US:BofA:Checking                        USD
+  ledgr-type: "cash"
   account: "00234-48574897"
 
 2024-01-01 * "Opening Balance for checking account"
@@ -697,6 +700,7 @@ option "operating_currency" "USD"
 * Credit-Cards
 
 1980-05-12 open Liabilities:US:Chase:Slate                      USD
+  ledgr-type: "credit-card"
 
 2024-01-03 * "Rose Flower" "Eating out with work buddies"
   Liabilities:US:Chase:Slate                       -33.65 USD
@@ -2533,10 +2537,15 @@ option "operating_currency" "USD"
 * Taxable Investments
 
 2024-01-01 open Assets:US:ETrade:Cash                       USD
+  ledgr-type: "investment"
 2024-01-01 open Assets:US:ETrade:ITOT                       ITOT
+  ledgr-type: "investment"
 2024-01-01 open Assets:US:ETrade:VEA                       VEA
+  ledgr-type: "investment"
 2024-01-01 open Assets:US:ETrade:VHT                       VHT
+  ledgr-type: "investment"
 2024-01-01 open Assets:US:ETrade:GLD                       GLD
+  ledgr-type: "investment"
 2024-01-01 open Income:US:ETrade:PnL                        USD
 2024-01-01 open Income:US:ETrade:ITOT:Dividend              USD
 2024-01-01 open Income:US:ETrade:VEA:Dividend              USD
@@ -2737,15 +2746,19 @@ option "operating_currency" "USD"
 * Vanguard Investments
 
 2024-01-01 open Assets:US:Vanguard:VBMPX                     VBMPX
+  ledgr-type: "investment"
   number: "882882"
 2024-01-01 open Assets:US:Vanguard:RGAGX                     RGAGX
+  ledgr-type: "investment"
   number: "882882"
 2024-01-01 open Assets:US:Vanguard                            USD
+  ledgr-type: "investment"
   institution: "Vanguard Group"
   address: "P.O. Box 1110, Valley Forge, PA 19482-1110"
   phone: "+1.800.523.1188"
 2024-01-01 open Income:US:Hooli:Match401k                   USD
 2024-01-01 open Assets:US:Vanguard:Cash                       USD
+  ledgr-type: "investment"
   number: "882882"
 
 2024-01-05 * "Employer match for contribution"
@@ -3516,6 +3529,7 @@ option "operating_currency" "USD"
 2024-01-01 open Income:US:Hooli:GroupTermLife               USD
 2024-01-01 open Income:US:Hooli:Vacation                    VACHR
 2024-01-01 open Assets:US:Hooli:Vacation                    VACHR
+  ledgr-type: "prepaid"
 2024-01-01 open Expenses:Vacation                               VACHR
 2024-01-01 open Expenses:Health:Life:GroupTermLife
 2024-01-01 open Expenses:Health:Medical:Insurance
@@ -4630,6 +4644,7 @@ option "operating_currency" "USD"
 
 1980-05-12 open Income:US:Federal:PreTax401k                    IRAUSD
 1980-05-12 open Assets:US:Federal:PreTax401k                    IRAUSD
+  ledgr-type: "investment"
 
 
 
@@ -5419,3 +5434,78 @@ option "operating_currency" "USD"
 
 * Cash
 
+
+
+* Budget
+
+2026-01-01 custom "budget" Income:US:Hooli:Salary "monthly" 7750.00 USD
+2026-01-01 custom "budget" Expenses:Home:Rent "monthly" 2400.00 USD
+2026-01-01 custom "budget" Expenses:Home:Electricity "monthly" 70.00 USD
+2026-01-01 custom "budget" Expenses:Home:Internet "monthly" 80.00 USD
+2026-01-01 custom "budget" Expenses:Home:Phone "monthly" 60.00 USD
+2026-01-01 custom "budget" Expenses:Food:Groceries "monthly" 300.00 USD
+2026-01-01 custom "budget" Expenses:Food:Restaurant "monthly" 350.00 USD
+2026-01-01 custom "budget" Expenses:Health "monthly" 350.00 USD
+2026-01-01 custom "budget" Expenses:Transport:Tram "monthly" 120.00 USD
+2026-01-01 custom "budget" Expenses:Financial "monthly" 20.00 USD
+2026-01-01 custom "budget" Expenses:Taxes:Y2026 "monthly" 4000.00 USD
+
+2026-02-01 custom "budget" Income:US:Hooli:Salary "monthly" 7750.00 USD
+2026-02-01 custom "budget" Expenses:Home:Rent "monthly" 2400.00 USD
+2026-02-01 custom "budget" Expenses:Home:Electricity "monthly" 70.00 USD
+2026-02-01 custom "budget" Expenses:Home:Internet "monthly" 80.00 USD
+2026-02-01 custom "budget" Expenses:Home:Phone "monthly" 60.00 USD
+2026-02-01 custom "budget" Expenses:Food:Groceries "monthly" 300.00 USD
+2026-02-01 custom "budget" Expenses:Food:Restaurant "monthly" 350.00 USD
+2026-02-01 custom "budget" Expenses:Health "monthly" 350.00 USD
+2026-02-01 custom "budget" Expenses:Transport:Tram "monthly" 120.00 USD
+2026-02-01 custom "budget" Expenses:Financial "monthly" 20.00 USD
+2026-02-01 custom "budget" Expenses:Taxes:Y2026 "monthly" 4000.00 USD
+
+2026-03-01 custom "budget" Income:US:Hooli:Salary "monthly" 7750.00 USD
+2026-03-01 custom "budget" Expenses:Home:Rent "monthly" 2400.00 USD
+2026-03-01 custom "budget" Expenses:Home:Electricity "monthly" 70.00 USD
+2026-03-01 custom "budget" Expenses:Home:Internet "monthly" 80.00 USD
+2026-03-01 custom "budget" Expenses:Home:Phone "monthly" 60.00 USD
+2026-03-01 custom "budget" Expenses:Food:Groceries "monthly" 300.00 USD
+2026-03-01 custom "budget" Expenses:Food:Restaurant "monthly" 350.00 USD
+2026-03-01 custom "budget" Expenses:Health "monthly" 350.00 USD
+2026-03-01 custom "budget" Expenses:Transport:Tram "monthly" 120.00 USD
+2026-03-01 custom "budget" Expenses:Financial "monthly" 20.00 USD
+2026-03-01 custom "budget" Expenses:Taxes:Y2026 "monthly" 4000.00 USD
+
+2026-04-01 custom "budget" Income:US:Hooli:Salary "monthly" 7750.00 USD
+2026-04-01 custom "budget" Expenses:Home:Rent "monthly" 2400.00 USD
+2026-04-01 custom "budget" Expenses:Home:Electricity "monthly" 70.00 USD
+2026-04-01 custom "budget" Expenses:Home:Internet "monthly" 80.00 USD
+2026-04-01 custom "budget" Expenses:Home:Phone "monthly" 60.00 USD
+2026-04-01 custom "budget" Expenses:Food:Groceries "monthly" 300.00 USD
+2026-04-01 custom "budget" Expenses:Food:Restaurant "monthly" 350.00 USD
+2026-04-01 custom "budget" Expenses:Health "monthly" 350.00 USD
+2026-04-01 custom "budget" Expenses:Transport:Tram "monthly" 120.00 USD
+2026-04-01 custom "budget" Expenses:Financial "monthly" 20.00 USD
+2026-04-01 custom "budget" Expenses:Taxes:Y2026 "monthly" 4000.00 USD
+
+2026-05-01 custom "budget" Income:US:Hooli:Salary "monthly" 7750.00 USD
+2026-05-01 custom "budget" Expenses:Home:Rent "monthly" 2400.00 USD
+2026-05-01 custom "budget" Expenses:Home:Electricity "monthly" 70.00 USD
+2026-05-01 custom "budget" Expenses:Home:Internet "monthly" 80.00 USD
+2026-05-01 custom "budget" Expenses:Home:Phone "monthly" 60.00 USD
+2026-05-01 custom "budget" Expenses:Food:Groceries "monthly" 300.00 USD
+2026-05-01 custom "budget" Expenses:Food:Restaurant "monthly" 350.00 USD
+2026-05-01 custom "budget" Expenses:Health "monthly" 350.00 USD
+2026-05-01 custom "budget" Expenses:Transport:Tram "monthly" 120.00 USD
+2026-05-01 custom "budget" Expenses:Financial "monthly" 20.00 USD
+2026-05-01 custom "budget" Expenses:Taxes:Y2026 "monthly" 4000.00 USD
+
+2026-06-01 custom "budget" Income:US:Hooli:Salary "monthly" 7750.00 USD
+2026-06-01 custom "budget" Expenses:Home:Rent "monthly" 2400.00 USD
+2026-06-01 custom "budget" Expenses:Home:Electricity "monthly" 70.00 USD
+2026-06-01 custom "budget" Expenses:Home:Internet "monthly" 80.00 USD
+2026-06-01 custom "budget" Expenses:Home:Phone "monthly" 60.00 USD
+2026-06-01 custom "budget" Expenses:Food:Groceries "monthly" 300.00 USD
+2026-06-01 custom "budget" Expenses:Food:Restaurant "monthly" 350.00 USD
+2026-06-01 custom "budget" Expenses:Health "monthly" 350.00 USD
+2026-06-01 custom "budget" Expenses:Transport:Tram "monthly" 120.00 USD
+2026-06-01 custom "budget" Expenses:Financial "monthly" 20.00 USD
+2026-06-01 custom "budget" Expenses:Taxes:Y2026 "monthly" 4000.00 USD
