@@ -1,11 +1,18 @@
 ---
 type: log
-last_updated: 2026-12-27
+last_updated: 2026-12-30
 ---
 
 # Wiki Log
 
 Append-only record of wiki changes, ingests, and lint passes. Most recent first.
+
+---
+
+## 2026-12-30 — README: MCP server section and screenshot; GitHub owner links fixed
+
+- README gains a "Use it from an LLM" section (client config, the 11 tools, example prompts, the balance guard), a "What you get" bullet, and a dashboard screenshot generated from `data/example.beancount` only. Sourced from [`features/mcp-server.md`](features/mcp-server.md) and `backend/mcp_server.py`.
+- Repo links and badges in `README.md` and `brand/applications.md` now point at `othiagopaz/ledgr`. Documentation only.
 
 ---
 

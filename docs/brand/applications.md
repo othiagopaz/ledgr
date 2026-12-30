@@ -1,6 +1,6 @@
 ---
 type: reference
-last_updated: 2026-04-21
+last_updated: 2026-12-30
 ---
 
 # Ledgr · Applications
@@ -62,9 +62,9 @@ The canonical README markdown, committed to the repo as the source of truth. Fut
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/thiagopaz/ledgr?style=flat-square&color=0E2247"></a>
-  <a href="https://github.com/thiagopaz/ledgr/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/thiagopaz/ledgr?style=flat-square&color=0E2247"></a>
-  <a href="https://github.com/thiagopaz/ledgr/releases"><img alt="Release" src="https://img.shields.io/github/v/release/thiagopaz/ledgr?style=flat-square&color=0E2247"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/othiagopaz/ledgr?style=flat-square&color=0E2247"></a>
+  <a href="https://github.com/othiagopaz/ledgr/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/othiagopaz/ledgr?style=flat-square&color=0E2247"></a>
+  <a href="https://github.com/othiagopaz/ledgr/releases"><img alt="Release" src="https://img.shields.io/github/v/release/othiagopaz/ledgr?style=flat-square&color=0E2247"></a>
 </p>
 
 ---
